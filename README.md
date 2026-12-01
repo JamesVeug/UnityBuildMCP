@@ -1,42 +1,497 @@
-# UNITY_BUILD_MCP
+# TOTS_MCP
 
-One test harness for Unity games' BepInEx mods, shared by every game: a BepInEx plugin that serves the running game over
-localhost HTTP (the *control plugin*) and an MCP server that turns its routes into tools for an AI agent (the *bridge*).
+Lets Claude Code (or any MCP client, or `curl`) drive *Tales of the Shire*: launch it, get past the title screen, load a save, walk the hobbit somewhere, wait out or skip cutscenes, check the mail, plant, water and harvest the garden, buy and sell in shops, decorate the home and garden, hold shared meals, take screenshots and read the log, and set a test up with debug tools (items, money, unlocks, time, story). Built for testing the TOTS_Multiplayer mod without a person at the keyboard. [TODO.md](TODO.md) lists what it still needs to play the game start to finish.
 
-## Branches
+Two projects:
 
-- **`main`: the core, no game in it.** `Core/Control/` (the plugin's HTTP server and router, main-thread dispatch, JSON,
-  screenshots, other mods' tools found by `RegisterControlTools`, key input) and `Core/Bridge/` (the MCP server loop, other
-  mods' tools as MCP tools, BepInEx config edits, key input's tool). `Core/Control.props` and `Core/Bridge.props` add them to a
-  game's projects.
-- **One branch per game**: `tots` (Tales of the Shire, was `TOTS_MCP`), `ats` (Against the Storm, was `ATS_MCP`). Each holds
-  the game's own tools on top of the core: `<Game>_Control/` and `<Game>_McpBridge/` (the same assembly names, plugin GUIDs and
-  ports as before, so mods' tools and scripts keep working), the game's solution and `Directory.Build.props`, and its
-  git-ignored `Decompiled/`.
-
-A core change is made on `main` and merged into every game branch. A game branch never merges into `main`: a core fix found
-on a game branch is moved to `main` first, then merged out.
-
-## Both games at once
-
-One checkout per branch, as git worktrees beside this one:
-
-```
-git worktree add ..\UNITY_BUILD_MCP-tots tots
-git worktree add ..\UNITY_BUILD_MCP-ats ats
-```
-
-Each builds and runs on its own (see its branch's README and CLAUDE.md).
-
-## The seams a game supplies
-
-| Side | The core expects | Why |
+| Project | Runs | Role |
 |---|---|---|
-| Plugin | `UnityMcp.Control.ControlPlugin` with a static `Log` (BepInEx `ManualLogSource`) | The core logs through it |
-| Plugin | Unity's and BepInEx's references, the game's Unity version | Each game's project compiles the core against its own |
-| Plugin | `MainThread.EachFrame` handlers, if any | A game's per-frame watchers (Against the Storm's scene watcher) |
-| Bridge | `UnityMcp.Bridge.GameInfo`: `ServerName`, `Instructions`, `StateFolder`, `StateEnv` | The MCP server's name and text; where config changes are remembered |
-| Bridge | `UnityMcp.Bridge.Tools`, `Game` | The game's tool list and how its copies are launched |
+| `TOTS_Control` | Inside the game (BepInEx 5 plugin, net48) | Serves a JSON API on `http://127.0.0.1:8765/`. Loopback only. |
+| `TOTS_McpBridge` | Outside the game (net9.0 console app) | A stdio MCP server that wraps the API as tools, and also launches/kills the game and reads `BepInEx/LogOutput.log`. No package dependencies. |
 
-What differs per game beyond that stays on the game's branch: launching (Steam's launch environment, a mod manager's
-profile), ports, the input system's wrappers, UniTask's version.
+The plugin does not depend on the Multiplayer mod. Other mods can add tools of their own without referencing it (see [Extending](#extending-tools-from-other-mods)); the Multiplayer mod adds `multiplayer_*` tools that way. Continue goes through the mod's patch (so it hosts a room).
+
+## Build
+
+The game must be installed, with the [BepInEx Pack for Tales of the Shire](https://www.nexusmods.com/talesoftheshirealordoftheringsgame/mods/6) from Nexus Mods (the BepInEx every Tales of the Shire mod needs). `Directory.Path.props` (git-ignored) sets `TOTSPath`; without it the default Steam path is used.
+
+```
+dotnet build TOTS_MCP.sln -c Release                                        # both projects
+dotnet build TOTS_Control\TOTS_Control.csproj -c Release -p:DeployToGame=true   # also copy the plugin into BepInEx\plugins\TOTS_Control\
+```
+
+Deploying with the game running is harmless but only takes effect at the next start.
+
+Every open Claude Code session runs its own bridge, and each has `TOTS_McpBridge.dll` loaded, so the file cannot be overwritten. Windows does let a loaded file be renamed: the bridge project's `MoveLockedOutputAside` target moves the old DLL and PDB into `bin\<Config>
+et9.0\stale\` just before the build copies the new ones, so `dotnet build -c Release` installs the new bridge while sessions run. Sessions already open keep their old bridge and tool list; sessions started afterwards get the new one. A later build deletes the stale copies nothing holds any more.
+
+## Use from Claude Code
+
+Register the bridge (once, in the project you will test from, e.g. TOTS_Multiplayer):
+
+```
+claude mcp add tots -- dotnet C:\GitProjects\TOTS_MCP\TOTS_McpBridge\bin\Release\net9.0\TOTS_McpBridge.dll
+```
+
+or add it to that project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tots": {
+      "command": "dotnet",
+      "args": ["C:\\GitProjects\\TOTS_MCP\\TOTS_McpBridge\\bin\\Release\\net9.0\\TOTS_McpBridge.dll"]
+    }
+  }
+}
+```
+
+Rebuilding while sessions run is fine (see [Build](#build)); a session picks the new bridge up when it starts.
+
+Environment variables for the bridge: `TOTS_PATH` (game folder; default the Steam path), `TOTS_CONTROL_PORT` (default 8765), `TOTS_DATA_PATH` (the game's data folder; default `%USERPROFILE%\AppData\LocalLow\WetaWorkshop\TotS`) `TOTS_SAVE_BACKUPS` (default `%LOCALAPPDATA%\TOTS_MCP\save-backups`) and `TOTS_MCP_STATE` (where `game_transport` remembers the values it replaced; default `%LOCALAPPDATA%\TOTS_MCP`).
+
+### Tools
+
+| Tool | Does |
+|---|---|
+| `game_quickstart` | Launch if needed → wait for the title screen → dismiss "press any key" → Continue / load a save / press Multiplayer → wait until the player can move. After Continue, with the Multiplayer mod installed and on, it hosts the world in the mod's room (`multiplayer_host`) if it is in none (`host_multiplayer`, default true): since the mod's Host Game (1.12) the main menu's Continue, and ModdingTools' Auto Continue, load offline. Takes `instance` (and selects it); on instance 2 or more it launches as `game_launch` does. |
+| `game_launch`, `game_quit` | Start a copy of the game and select it; quit one copy cleanly (or kill it with `force`) and report its pid and exit code and which copies still run. Both take `instance` (see [Two copies of the game](#two-copies-of-the-game)): `game_launch {instance: 2}` creates or refreshes `BepInEx_P2` and starts the second copy. |
+| `game_select_instance` | Point later calls at another copy: `{instance: 2}` or `{port: 8766}`. |
+| `game_transport` | Switch the Multiplayer mod's `Transport` (and, with `bot`, `Spawn Test Bot`) in instance 1's config for a run, remembering the old values; `{restore: true}` puts them back and says whether the file is byte-identical to before. No arguments: the current values. |
+| `game_status`, `game_wait` | Full state dump (with every awake game state, a clock summary and the cutscene playing); wait for `server`, `front_end`, `main_menu`, `loading`, `in_world`, `player_can_move`, `walk_done`, a game state to appear or go (`game_state` / `game_state_gone` with `state`, e.g. `Cooking`, `DaySummary`), a night to start or end (`day_transition`, `day_transition_done`), or a cutscene to start or end (`cutscene`, `cutscene_done`). |
+| `read_log` | Tail of an instance's BepInEx log (`BepInEx\LogOutput.log`, or `BepInEx_Pn\LogOutput.log` for instance n), optionally filtered. |
+| `list_saves`, `menu_press_any_key`, `menu_continue`, `menu_load_save` | Front end. `list_saves` also gives each save's type and file, what Continue loads, and whether a manual save is allowed now. |
+| `ui_list_buttons`, `ui_click` | Any visible UI button, by label or hierarchy path. `ui_click` waits (default 10 s) for the button to appear and become clickable. |
+| `modal_status` | What is in the player's way, top-most first: tutorial slideshows and prompts, confirm prompts, other modals, the sleep confirmation and day summary, reward and gift sequences. Each has its title, text, page, buttons (label, clickable, selected), whether it is a real decision, the items offered, and what `modal_advance` would do. Also toasts, the game-state chain, `timeScale`, the screen fader and the tutorial switch. |
+| `modal_advance` | Get past whatever is in the way: Next / Close / OK / Continue, waiting out button locks, fades, counting-down toasts and cutscenes (`skipCutscenes` skips skippable ones by the hold); stops at a real decision unless `choose` names the answer (a button, confirm / cancel, or the item to take on a reward choice). |
+| `modal_answer` | Confirm, cancel or alternate on the open confirm prompt or sleep confirmation. |
+| `save_backup`, `save_backups` | Copy the save data to a checksummed backup; list backups, or compare one with the save folder file by file. |
+| `save_restore`, `save_discard_new` | Put a backup back (game closed); delete the saves written since a backup while the game runs, so Steam Cloud deletes them too. |
+| `save_checkpoint`, `save_load` | Save now (backing the folder up first if needed); load any save from the world or the main menu and wait until the player can move. |
+| `player_info`, `player_warp`, `player_walk_to`, `player_move`, `player_stop` | Move the local hobbit. `player_warp` takes a point or a map place's name (`place`, any of the 337 places, loaded or far away). `player_walk_to` follows the game's road graph where the NavMesh path is partial (long walks), and steps aside from solid things the NavMesh does not know about. `player_info` includes `where`: the map location and areas (rooms, interiors) the player is in. |
+| `player_walk_to_objective` | Walk to the tracked quest step's character (re-aimed as they move) or place; ends within ~0.7 m, facing them and highlighted. `interact` also talks to them and reports what happened. |
+| `player_interact_with` | Walk up to an NPC, an interactable object or a place by name, face it, check that the game highlights it, press Use, and report the result: dialogue opened (first line, choices), game state, items added or removed, quest change, object gone. |
+| `npc_find`, `places_find`, `nav_route` | Find NPCs (named cast, spawned or not, plus villagers and animals) with position, scenario and `walkTo`; find map places; show a route without moving (NavMesh path, road-graph route, the map's own guidance path). |
+| `player_interact` | Press the interact button once (talk, pick up, open); `peek` only reports what is in reach. |
+| `dialogue_status`, `dialogue_continue` | Read the open dialogue (line, speaker, choices with the exit one marked, the step: typing, choices, line or blank) and, when the NPC asks for items, the hand-in screen (`mode`, `handIn`: what they want, what the backpack offers, the trades); advance it a line at a time, answering a choice by index or text. |
+| `dialogue_leave` | Press Back: answer with the line's exit response (Goodbye, Not now). |
+| `dialogue_give` | Hand items over: on a quest's cost choice or a trade's cost screen, pick the stacks (by name, or `auto`) and press Confirm; reports what was given, the next line, inventory changes and whether the quests moved. |
+| `dialogue_trade` | On an NPC's trade list: pick a trade by its reward, pay its costs, confirm. |
+| `dialogue_cancel` | Back out of a cost choice (picks are given back; some quests then restart the conversation), a trade's cost screen or the trade list. |
+| `input_press` | Press any of the game's input actions once, by `Map/Action` name (`GET /input/actions` lists them). |
+| `input_action` | Inspect one action: phase, `ReadValue`, pressed, driving control, and its started/performed/canceled callback counts. |
+| `gamepad_button`, `gamepad_stick`, `gamepad_trigger` | Drive the virtual gamepad: tap, hold (for N s or until released) and release a button by control name or by an action's gamepad binding; push a stick; pull a trigger. Optional `wait` answers once the release has been seen. |
+| `gamepad_status`, `gamepad_reset` | The virtual gamepad's state and the game's control mode; release everything. |
+| `quest_status` | The tales and their active steps: localised step text, progress (count/total), target places and characters with positions and a walkable `walkTo` point, the step the on-screen tracker shows, fellowship progress, `IsFTUEComplete` and change versions. `all` adds every active quest. |
+| `quest_wait` | Wait until the quests change (`tracker`: what the player sees; `quests`: any active quest; `completed`: a quest completes), then return `quest_status`. |
+| `grid_list`, `grid_pick` | The icon grids on screen (`item` cells of inventory-style grids, cooking `recipe` cards, prep `station` and `seasoning` choices, ingredient `slot`s) by name, count and quality; pick one by name: selected through the UI EventSystem, then picked as a click would. |
+| `cooking_status` | Cooking: sub-state, recipe and ideal texture, ingredient slots, the station and its minigame, the meal's texture, the result, the last meals; `kitchen` lists every station with its minigame and whether it is unlocked. |
+| `cook` | A whole meal: walk to the kitchen and Use it, recipe, ingredients (named or best quality), stations and seasonings (preferences or the game's defaults), every minigame on the virtual gamepad, store, close. `play.stopAt` steers the texture. |
+| `cooking_play`, `cooking_confirm`, `cooking_store`, `cooking_close` | The steps one at a time: play the current minigame, confirm the ingredients, store the meal (backpack or pantry), close. |
+| `time_status` | The clock: date, time, day period and the period hours, season, weather, whether time runs and how fast; the player's sleepiness (Drowsy from 9 PM, FallingAsleep, PassedOut at midnight; time until each; the pass-out mail); the night running and the last ones with each sub-state's time; the beds loaded nearby with the periods they work in and the bedside spot. |
+| `sleep` | Sleep through a night: walk to the bed (its bedside spot first), Use, confirm, wait through every sub-state, press Continue on the day summary, return on the new day with the summary's text and the autosave written. Refuses at once when the bed does not work in this day period, saying when it will. Follows a night already running (passing out). In a Multiplayer room (the Multiplayer mod's shared night, its G-23) the host's bed ends the day for everyone (the others are warped beside it and sleep too; run `sleep` on them as well to press their Continue: it follows the running night), and a joined player's bed is refused: its page has Sleep greyed out, and the tool closes the page with Cancel and ends with phase `refused` (`result.page` has the page's text). Under the mod's older everyone-in-bed rule (G-19, off until its A-13) a confirmed bed waits for the other players: the tool returns at once with phase `waiting for the others`, and the job goes on through the night when it starts (`GET /sleep`). **Every night autosaves** (in a Multiplayer room only the host's). |
+| `inventory` | Every inventory's items (name, count, stacks, quality) and capacity in stacks, the money, the equipped tool and tool-wheel slots, and the latest item changes. |
+| `fish_catch` | Catch fish start to finish, as many as `count`. <br>• Equips the rod if needed, picks the nearest fish shadow and a bank spot in casting range of it, and walks there. <br>• Turns the camera, casts with the hold that lands on the fish, and hooks on the first bite frame. <br>• Reels with the in-game autopilot, then presses Keep (default) or Release. <br>• Casts again when nothing bites, and answers tutorials that pause the game. <br>• Reports each catch (name, quality, weight, kept or released, backpack count) and each reel's stats (fps, pulling-correctly share, max tension). |
+| `fishing_reel` | The reeling autopilot alone, on a fish already on the line (it hooks first if the lure is still in the water). Every frame: left stick in the band the game wants, right trigger by tension. With `keep` it also answers the catch card, or a card already open. |
+| `fishing_status`, `fishing_job`, `fishing_stop`, `fishing_hook` | The minigame: rod (cast range, line), tension, distance, the hooked fish's stats and stamina, the fish's side and the stick that counters it, the nearest shadows with the fish each carries, each location's stock this day period, and the catches and fish lost. The job's steps and reel logs; stop it. Wait for a bite and press Hook. |
+| `fishing_fish` | The game's fish table, hardest first: fight stats, bite window, size, preferences, the locations that can draw each fish now, and the multipliers that keep it away (season, Fishing Club level, weather, day period). |
+| `tool_equip` | Equip a tool by name or type (`PlayerHandManager.EquipTool`, as the tool wheel does), or put it away. |
+| `world_forageables` | Forageables and pick-ups near the player, nearest first: the item each gives, quality, position, `walkTo`, and whether Use picks it now. The rest come with the reason: out of season, not grown on this refresh or already picked (with when the spawner refreshes), spawner switched off, a tool needed, no room in the backpack. `spawners` adds the spawners in range. |
+| `gather` | Gather `count` × `item`: the nearest usable one, walk up, check the highlight, Use, confirm what was added; repeat until done or nothing usable is left in range (it says why, or how far the next one is). Stops on a full backpack. |
+| `gather_stop` | Stop the gather job. |
+| `storage_status`, `storage_open`, `storage_move`, `storage_trash`, `storage_close` | Storage furniture (the kitchen pantry, the chicken trough): what it holds and whether it can be used; walk up and open it; move items between the backpack and storage through the screen's own pick and quantity picker (categories cycled to find the item; `direct` uses `InventoryManager.Transfer`; a move another game must confirm, as a Multiplayer client's, is waited for and reported `pending`); throw items away with the screen's own Trash; close. |
+| `backpack_choose` | Answer a screen that asks for items: a reward that does not fit (pick the stacks to throw away, confirm or cancel), a reward choice (the item to take; an empty choice panel is answered or cancelled through the game state), or the fishing catch with a full backpack (Keep, then the stack thrown away for the fish). Without items it reports which screen is open. |
+| `rewards_status` | Unclaimed rewards: giver, items and their inventory, whether they fit, stacks to throw away. |
+| `garden_status` | The garden: beds (water, what counts as watered, days held, plants, inside the garden), plants (stage, progress, harvestable, watered, days to harvest if watered, produce, `walkTo`), the watering can (water, capacity, where the spout lands), water nearby, the Seed Bag (seasons), garden events; `spots` adds free planting spots. |
+| `garden_water` | Water like a player: equip the can, stand beside each dry bed that has plants (`all`: every dry bed; `full`: to saturation), face it, hold Use on the virtual pad until it counts as watered; refill at the nearest water when the can runs dry. Skips a bed it cannot reach, saying why. |
+| `garden_refill` | Walk to the nearest bank where the can sees water, face it, tap Use (the refill). |
+| `garden_harvest` | Walk up to each ripe plant, check the highlight, Use; reports the produce. Refuses when it does not fit the backpack. |
+| `garden_plant` | Plant seeds like a player: backpack (pad), Seed Bag tab, pick the seed (planting mode), aim the decorate ray at free spots on a bed (`count`, `bed`) or a point (`x, y, z`), Pick, leave decorate mode. Refuses in the game's words: outside the garden, out of season, not on soil, too close to a plant; `force` lets the game refuse. |
+| `garden_stop` | Stop the garden job. |
+| `decorate_status` | Decorate mode: on, can it open here (`canEnterDecor`, first-time tales), mode (HouseDecoration, Planting, SharedMeal), the item in hand (from storage or moved, type, position, rotation), the rotation snap step, what the ray touches, the game's verdict (valid, reason key and text), the storage screen, what storage holds, placed items nearby (name, position, rotation, type, locked, what it stands on), the story steps that count placements, events (placed, refused, stashed, canceled). |
+| `decorate_enter` | Enter decorate mode as a player: hold Select past the game's long press (a tap opens the map), get past its first-time tutorials. Refuses with the reason (not in the homestead or a venue, the first-time tales not done, busy). |
+| `decorate_place` | Place an item from storage: storage screen (pad Y), category, tab, the cell (A), aim at `x, y, z` (`from: above` for floors and tables, `player` for walls), turn to `rotation` with the triggers, Pick. Reports the game's verdict in its own words; a refused spot is not tried unless `force`, and the item goes back to storage. |
+| `decorate_move`, `decorate_stash`, `decorate_rotate`, `decorate_cancel` | Pick up a placed item (aimed at until the game touches it) and place it elsewhere or turn it; put it back into storage by holding Stash (dpad down); turn the item in hand; cancel the move (B). |
+| `decorate_aim`, `decorate_pick`, `decorate_leave` | The single steps: aim the decorate ray at a point (`from: above`, `camera`, `player`, or `origin`), tap Pick and report placed or refused, leave by the hold. |
+| `shared_meal_status` | Shared meals: the queued meal (venue, date, today, guests, meals needed and at hand), a meal in progress (phase, each guest's cravings, the dish nearest them and the game's predicted satisfaction, dishes on the table and their seats), the venue (bell ready, seats with chair and plate positions), venues, meals at hand, who the letter desk would list, the story's shared-meal steps, the last results. |
+| `shared_meal_invite` | Invite guests as a player: walk to the letter desk, Use, "Plan a Shared Meal", the venue, each guest (default the quest's guests), continue (Start), Send Invites, close. The game queues the meal for tomorrow. |
+| `shared_meal` | The meal's day in one call: ring the bell and confirm, set one dish on each guest's plate (`dishes`, or each guest's best by the game's prediction), Start Meal (Select), skip the cutscene by holding A (`skip: false` watches it), the results screen. Reports guests, dishes, seats, satisfaction and XP. |
+| `shared_meal_start`, `shared_meal_place`, `shared_meal_eat` | The same day one step at a time. `shared_meal_start` refuses in the game's words when there are fewer meals than guests. |
+| `shop_status` | The open shop (owner, page, money, each item's price or sale value, the transaction) and the shops loaded with who works them now; trades seen. |
+| `shop_buy`, `shop_sell` | In one call: walk to the shopkeeper at work, talk, pick their shop choice, buy or sell `count` × `item` (switching to the Sell page), close. `menus: first` answers a first-meeting story menu before the shop choice. |
+| `shop_open`, `shop_trade`, `shop_page`, `shop_close` | The same steps one at a time: open through the shopkeeper's dialogue; buy or sell on the open screen (pick the cell, set the quantity with the transaction's own controls, confirm); switch Buy/Sell (pad, on release); close (pad B). In a Multiplayer room a purchase the host decides waits up to `wait` s (default 3) for the coins to move and reports `pending`. |
+| `mail_status` | The letters in the mailbox, newest first (sender, title, text, attachments, read, awaiting claim, whether the items fit), the letters queued for the next morning, the archive, the mailboxes loaded, the open mailbox screen. |
+| `mail_check` | Check the mail as a player does: walk to the mailbox, Use, read every letter and claim its items with the letters' own picks, close with Back (pad B); reports the letters, what arrived, what could not be claimed (backpack full) and quest changes. |
+| `mail_open`, `mail_read`, `mail_close` | The same steps one at a time: walk up and open; read and claim (all, or one by `mail`); close. |
+| `cutscene_status` | The cutscene playing: kind (quest cutscene, cutscene manager scene, credits, quest timeline, a night's scene), quest, whether the player can skip it, time and duration; the skip prompt and its timer; the last cutscenes (how long, how they ended). `all` lists the cutscenes the loaded scenes hold. |
+| `cutscene_wait` | Wait until no cutscene plays; reports what played. `skip` skips skippable ones on the way. |
+| `cutscene_skip` | Skip the cutscene playing: hold UI/PickHold (pad A) while the skip prompt shows, as a player does, then the game's own cancel; one the player cannot skip only with `method: direct, force: true` (a test aid). |
+| `debug_list` | **Test aids** (debug tools): every one below with its routes and what it changes. Test aids reach later parts of the game quickly; what they change is written into the next save (a checkpoint, or the autosave after every night), so back up first and roll back after (Saves). |
+| `debug_time` | Test aid: in one call, the time of day on the same date (saved), the season and the weather (overrides for this session), the clock's speed or pause. |
+| `debug_next_day` | Test aid: skip to a later day, or the next date in a season (`season`, `day`), with the game's debug night: summary, day-change logic, **autosave**. |
+| `debug_items`, `debug_give`, `debug_remove`, `debug_money` | Test aids: search the game's 2,278 item types (recipes with their ingredients and stations; `station: Stir` finds saucepan recipes); give items by name and count with quality and flavour to any inventory (recipes and seeds to their own); destroy items; set or add money. |
+| `debug_unlocks`, `debug_unlock` | Test aids: every unlock by category (tool, station, recipe, room, garden, sharedMeal, map, object, reward) and whether it is unlocked; unlock by key, name or whole category (the watering can, the saucepan, home rooms, garden areas, chickens...). |
+| `debug_progress`, `debug_relationship`, `debug_fellowship`, `debug_club` | Test aids: friendship with every NPC, fellowship ("Become a Local") and club levels; set a friendship level or XP, village points, a club's level or XP. |
+| `debug_garden` | Test aid: water every plant or bed (`WaterAllPlantsToSaturation`), grow every planted plant by days. The player's way is `garden_water`. |
+| `debug_shared_meal` | Test aid: move the queued shared meal to today (the bell rings now), or eat it without playing it (`SharedMealManager.SimulateQueuedSharedMeal`, the quests' own skip). The player's way is `shared_meal_invite` and `shared_meal`. |
+| `debug_story`, `debug_story_skip_to` | The main story's tales in order with their state; skip forward until a named tale is active (skips the tracked step with the game's skip, repeats with a safety limit, gets past dialogue, tutorials, the tool wheel and full-backpack reward screens). Changes the save. |
+| `debug_quest_skip` | Test aid: skip one active quest with the game's own skip (`QuestManager.SkipQuest`). |
+| `debug_handins`, `debug_rewards` | Read only: where the story asks for items in dialogue (every cost hand-in, gifting and trading node with its cost, NPC and tale; every NPC's trades; the quest steps that restart a conversation when a cost choice is cancelled); the rewards database (`choice` for the rewards that offer a choice of item: none in this build). |
+| `debug_tutorials_skip` | Test aid: the game's own Skip-tutorials setting, on or off (`sticky`: re-applied after every load). **Stored in the save.** |
+| `debug_fish` | Test aid: the game's fish debug override; new shadows, and the wandering ones now, carry the named fish (e.g. a Pike). `off` clears it. |
+| `debug_reward_queue` | Test aid: queue a reward copy for an NPC (changes the save); `choice` makes the copy a choice of item (session only), to reach the ItemChoice screen. |
+| `debug_mail_list`, `debug_mail` | The mail database (219 letters: sender, instant or next morning, reward); test aid: queue a letter, mail a reward copy in its giver's overflow letter, deliver the queued letters now. Changes the save. |
+| `debug_cutscene_play` | Test aid: play a loaded quest cutscene's timeline again (its quest untouched; `allowSkip` lets the player skip this run) or a cutscene manager scene, to test waiting and skipping. The screen is faded back in when it ends (in the game the quest step that follows does that). |
+| `world_find`, `world_sample_navmesh` | Find named objects (`interactable` for only those the player can use); snap a point to walkable ground. |
+| `world_streaming` | The streamed world of one instance (`GET /world/streaming`): every streaming scene (`World_x_y` tiles, interiors, overlays) with its loader state, loaded or not and whether Unity lists it (as `game_status` `scenes`), the streaming zones' `LoadCount`, grid tile, live item counts while loaded, and its buffer (the state written at its last unload or save: bytes, bytes used, items, items per item ID slot, `hash` on request). Takes `instance`. |
+| `areas_compare` | Multiplayer: every running copy's area table (`multiplayer_status` `areas`) and streamed world in one call. Says whether the tables agree (version, areas, who decides, owner, holders with role and claim number), whether each client's loaded areas are its holdings in the host's table, and which world scenes a copy has loaded that the host has not; reads again for up to `settle` seconds (default 3) while they differ. `full` adds each copy's whole areas section and scene list. |
+| `mod_list`, `mod_call` | The tools other mods registered (with their schemas and registration problems); call one by name with `{tool, args}`, on the selected instance or `{instance}`. Always listed, for clients that do not pick up new tools. |
+| Mods' own tools | Listed after the built-in ones while the game runs with a mod that registers tools. The Multiplayer mod's: `multiplayer_status` (transport, connection, room, players with ids, bots, remote hobbits, config), `multiplayer_host`, `multiplayer_join`, `multiplayer_leave`, `multiplayer_configure` (room name, player name, max players), `multiplayer_bot_spawn`, `multiplayer_bot_remove`. |
+| `screenshot` | The rendered frame as an image (also saved to `%TEMP%\tots-screenshots\`). |
+| `game_api` | Any route directly, on the selected instance or the one given by `instance` or `port`. |
+
+`game_status`, `game_wait`, `game_quit`, `read_log`, `game_api` and `mod_call` take `instance` for one call without changing the selection. `game_status` also lists every instance (ports, process ids, which is selected, whether its server answers). Every other tool acts on the selected instance.
+
+### Two copies of the game
+
+For multiplayer tests two copies run side by side on one machine, on Photon (TOTS_Multiplayer `docs/TESTING.md` explains the Steam DRM stub and the folder trick). Instance 1 is the normal install: `BepInEx\`, control port 8765. Instance n ≥ 2 has its own BepInEx root `BepInEx_Pn\` in the game folder and port 8764 + n.
+
+- **`game_launch {instance: 2}`** creates or refreshes `BepInEx_P2`: `core`, `plugins` and `patchers` are directory junctions to `BepInEx\`'s (a deploy reaches both copies); config files instance 1 has and instance 2 lacks are copied (existing ones are kept, so an instance's own values survive); then `TOTS.Control.cfg` `Port = 8766`, `TOTS.ModdingTools.cfg` `Auto Continue Save = false` (it stays at the main menu, to join), and in `TOTS.Multiplayer.cfg` `Transport = Photon`, `Spawn Test Bot = false`, `Player Name = Player2` (or `player_name`) and instance 1's `Room Name`; a `Player Id` equal to another instance's (a copy of instance 1's file carries instance 1's) is emptied, and the Multiplayer mod makes a new one when the copy starts, since Photon lets one player per user ID into a room. It starts `TotS.exe` with Steam's launch environment (`SteamAppId`, `SteamGameId`, `SteamOverlayGameId` = 2016460, `SteamClientLaunch`, `SteamEnv` = 1, and `TOTS_CONTROL_PORT`), so the DRM stub runs the game in place, and `--doorstop-target-assembly <BepInEx_P2>\core\BepInEx.Preloader.dll`, so BepInEx takes `BepInEx_P2` as its root. It uses ShellExecute, so the game never inherits the bridge's stdio (the MCP channel).
+- **Instance 1** starts the usual way (through Steam) when nothing else runs. With another copy running (Steam would refuse a second launch) or with `arguments`, it starts with Steam's launch environment too, so the arguments arrive.
+- **Which process is which**: the bridge reads each `TotS.exe`'s command line (`NtQueryInformationProcess`); `BepInEx_Pn` in it means instance n, none means instance 1. So it works for copies it did not start, and from any session.
+- **Selection**: `game_launch` and `game_quickstart` select the instance they start; `game_select_instance` switches. Mods' tools are listed from the selected instance.
+- **A run**: `save_backup`; `game_transport {transport: "Photon", bot: false}`; `game_quickstart` (instance 1 loads and hosts); `game_launch {instance: 2}`; `game_quickstart {join_multiplayer: true}` (instance 2 joins); `multiplayer_status` on each (`mod_call {tool: "multiplayer_status", instance: 1}`), or `areas_compare` for both copies' area tables at once. Afterwards `save_discard_new` while they run, `game_quit {instance: 2}`, `game_quit {instance: 1}`, `save_restore`, `game_transport {restore: true}`.
+- **Memory**: each copy takes 4-5 GB.
+- To undo the setup, delete `BepInEx_P2` (`Remove-Item` on a junction removes the link, not its target).
+
+## HTTP API
+
+`GET /` lists every route. Bodies are JSON; query-string values work too (`/player/walk?x=1&y=2&z=3`).
+
+```
+curl http://127.0.0.1:8765/state
+curl -X POST http://127.0.0.1:8765/menu/continue
+curl -X POST http://127.0.0.1:8765/player/walk -d "{\"x\": 10, \"y\": 0, \"z\": 5, \"run\": true}"
+curl http://127.0.0.1:8765/player/walk
+curl -o shot.jpg http://127.0.0.1:8765/screenshot
+curl -X POST http://127.0.0.1:8765/gamepad/stick -d "{\"stick\": \"left\", \"x\": 0, \"y\": 1, \"seconds\": 2}"
+curl -X POST http://127.0.0.1:8765/gamepad/hold -d "{\"action\": \"Interaction/Use\", \"seconds\": 1.5, \"wait\": true}"
+curl -X POST http://127.0.0.1:8765/gamepad/press -d "{\"button\": \"select\"}"
+```
+
+Virtual gamepad routes: `GET /gamepad`, `POST /gamepad/press` (tap: `{button}` or `{action}`, `{seconds: 0}` = one frame), `/gamepad/hold` (`{seconds}`, or until `/gamepad/release`), `/gamepad/release`, `/gamepad/stick` (`{stick: left|right, x, y, seconds}`), `/gamepad/trigger` (`{trigger, value, seconds}`), `/gamepad/reset`, `/gamepad/remove`. `{wait: true}` on a timed press, hold, stick or trigger answers once it is back to neutral (up to 25 s). `GET /input/action?action=Map/Action` inspects an action.
+
+Getting around:
+- `POST /player/walk {x, y, z, tolerance: 0.5, run, timeout: 60, stuckSeconds: 5, far}` walks along the NavMesh. A target with no NavMesh within 5 m is refused within 40 m and accepted further away (or with `far`); it is re-sampled as the walk goes.
+- `POST /player/approach` walks up to a target as one job, and `GET /player/approach` reports it; `POST /player/approach/stop` stops it.
+  - The target is one of `{npc}`, `{object}` (an interactable's name or hierarchy path), `{place}`, `{name}` (NPC, then object, then place), `{objective: true, index}` (the tracked quest step's characters, then places) or `{x, y, z}`.
+  - Options: `{interact: false, tolerance: 0.7 for NPCs and objects (else 1), run: true, timeout: 180, stuckSeconds: 8}`.
+  - The report has `phase`, `steps` (what it did, with times), the target's live position, `touching` (what the game highlights), `distanceWalked`, `where`, and with `interact` a `result`: game state before and after, the dialogue, `inventoryChanges`, `questsChanged`, `targetGone`.
+- `GET /npcs {name, limit: 20, all}`: NPCs, best match then spawned then nearest. `kind` is primary (the named cast), villager or other. Each has `spawned`, `asleep`, `location` (where the game says they are), `scenario`, `position` and `walkTo`. Without a name only the named cast is listed, unless `all`.
+- `GET /places {name, limit: 30}`: the map places (`MapLocation`) registered around the player, with `walkTo`. Untranslated names fall back to the identifier.
+- `GET /nav/route {npc | object | place | name | objective | x, y, z}`: the NavMesh path (status, corners, length, how far short a partial path ends), the road-graph route, and the map's guidance path (`MapLocationManager.CurrentNavigationPath`).
+- `GET /world/find {name, interactable: true}` lists only objects with an `Interactable` (forageables, noticeboards, stations).
+- `GET /world/streaming {name, loaded, world, hash, limit: 500}` reads `StreamingManager.m_Scenes`. Per scene: `name`, `key` (the lower-cased path), `path`, `loader` (`addressable`, `path`, `null`), `state` (the runtime loader's step: `Unloaded`, `LoadQueued`, `Loading`, `PostLoading`, `Active`, `UnloadQueued`, `PreUnloading`, `Unloading`, ...; `Always` for the manager's own scene), `loaded` (`Active`), `unityLoaded`, `loadCount` (summed over the scene's `StreamingWorldScene`s; null when it has none: loaded from start to end), `type` and `grid`, `hasState`, `liveDynamicItems` / `liveStaticItems` while loaded, and `buffer`: `bytes` (the array the save stores, `MemoryStream.GetBuffer()`, with spare capacity), `used`, `dynamicItems`, `items` (with an item ID), `itemSlots` (per ID slot, `id >> 32`), `staticItems`, `hash` (SHA-1 of the used bytes, 16 hex digits, with `hash: true`), `problem`. The buffer is parsed by its layout (sizes and sentinels), no game code runs. Totals, `notAsUnitySays` (scenes the manager and Unity disagree on; expected while one loads or unloads) and `unityOnly` (Unity scenes the manager does not stream). 409 with no world.
+- `GET /areas/detector-watch {clear}` watches the game's trigger area detectors (`TriggerAreaDetector`, prefixes that only observe) for a visitor entering one it is already inside, where the game throws `Multiple detector entries attempted`. `repeats`, `entriesWatched`, and `kept` (up to 40): each repeat's frame, detector (path, scene, colliders with bounds), area (type, dependent area), visitor (path, type, areas, position), the collider that entered and the visitor object's colliders, and the last 8 events of that detector and visitor pair (entered or left through which collider, at which frame) and of each alone (switched off). `detectorsWithSeveralColliders`: every loaded detector with more than one collider, the condition for it (Unity sends one `OnTriggerEnter` per collider). Each repeat is also logged as a warning. `clear: true` empties the list after answering. In the game's own data only the home interior's location area has such detectors (Multiplayer BUG-67).
+
+Fishing:
+- `GET /fishing {limit: 5}` reads the minigame:
+  - the state, the rod (cast range, cast effort rate, turning, the line's tension numbers), cast effort, tension and maximum, distance;
+  - the hooked fish (strength, stamina, speed, erraticness, bite window and time left);
+  - `pull`: which side the fish runs to, and a stick value inside the band the game accepts;
+  - the nearest shadows, with the fish each carries, whether they ignore lures for now, and whether fishable water is under them;
+  - each nearby location's shadows against its cap for the day period;
+  - `lastCatch` and `watch`: catches (name, type, quality, weight, size class, flavour, location, first of its kind, kept or released, how many are in the backpack), fish lost and why, and the recent state changes.
+- `POST /fishing/catch` runs the whole catch as a job; poll `GET /fishing/job`.
+  - Options: `{count: 1, keep: true, casts: 6, biteTimeout: 12, tensionHigh: 0.55, tensionLow: 0.35, modals: advance|stop, maxWalk: 80, run: true, timeout}`.
+  - `GET /fishing/job {log}` has the phase, the target (shadow, its fish, the stand spot, the walk), casts, catches, each reel's stats with its progress log, and the steps.
+  - `POST /fishing/stop` stops it and lets go of the pad.
+- `POST /fishing/reel {keep, tensionHigh, tensionLow, modals, timeout}`: the reeling autopilot on the fish on the line. It hooks first if the lure is still in the water. With `keep` it also answers the catch card, or answers a card that is already open.
+- `POST /fishing/hook-on-bite {timeout: 20}` watches every frame and taps Hook on the virtual gamepad as soon as a fish bites.
+- `GET /fishing/fish`: the fish table and where each fish can bite now.
+- `POST /fishing/debug-fish {fish, quality} | {off: true}`: test aid, the game's `FishDebugOverride`.
+- `POST /tools/equip {tool} | {stash: true}`: equip a tool by name or type, or put it away.
+- `TODO.md` §12 has the numbers and the game's rules.
+
+Gathering:
+- `GET /forageables {name, radius: 40, limit: 30, all, spawners}` lists forageables (`ForageableItem`) and pick-ups (`CollectibleInteractionHandler`), nearest first.
+  - Each has the item it gives (`name`, `item`), the forageable item (`source`), quality, position, `walkTo`, `usable`, `harvestable`, `canStore` and `inventory`, any `tools` needed, whether it is `highlighted`, and its `spawner` (id, mode, enabled, in season, remaining, `refreshInDays`).
+  - `why` says why it is not usable. Without `all`, the unusable ones are grouped by reason in `notUsableReasons`.
+  - `spawners: true` lists the spawners in range: what each grows, seasons, harvestable count, refresh days, the chance a refresh grows none, and any tale.
+- `POST /gather {item, count: 1, radius: 40, run: true, maxFailures: 3, stashTool: true, timeout}` starts the gather job; poll `GET /gather` (phase, picks with item, quality, inventory, source and position; skipped objects and why; the current approach; steps). `POST /gather/stop` stops it.
+- The approach job's `result.forage` lists the picks, pick-ups, refusals and backpack-full prompts that followed its Use.
+
+Storage, full backpack, rewards:
+- `GET /storage {limit, debug}`:
+  - `open`, the open storage screen: inventory, side, category and categories, capacities, the quantity picker, and every backpack and storage stack with `movable`;
+  - `nearby`, the storage furniture loaded: inventory, contents, `walkTo`, `blocked` (why the game will not highlight it). `debug` adds its Interactable, colliders and blockers.
+- `POST /storage/open {name, run, force, timeout}` walks up to the nearest storage and presses Use (the approach job; poll `GET /player/approach`). It refuses at once when the storage cannot be used, unless `force`.
+- `POST /storage/move {item, count: 1 | "all", to: storage | backpack, quality, direct, inventory, wait: 3}` moves items on the open screen: EventSystem select, `PickSlot`, the quantity picker's own increment and confirm. It cycles the storage categories to find an item. `direct: true` uses `InventoryManager.Transfer` instead. When a pick moves nothing at once it waits up to `wait` seconds (a Multiplayer client's move waits for the host's answer, about half a second) and reports `pending`.
+- `POST /storage/trash {item, count: 1 | "all", from: storage | backpack, quality, wait: 3}` throws items away on the open screen: select the cell, the screen's Trash, the quantity picker it always opens. The game offers Trash once the first-steps quests are done.
+- `POST /storage/close` presses the screen's own Close.
+- `GET /backpack/choose` reports the open item screen: `rewardItemTrashing` (stacks wanted, picked so far), `rewardItemChoice`, `fishingBackpackSwap`, or `fishingCatchCardFull`.
+- `POST /backpack/choose {items: [...] | item, quality, confirm: true, cancel}` picks the named cells, then presses Confirm. On a full catch card it presses Keep first. `cancel` cancels a trashing (the reward stays unclaimed) or goes back from the swap.
+- `GET /rewards` lists the unclaimed rewards (giver, reward key, items and their target inventory, `fits`, `stacksToTrash`, `mailed`).
+- `POST /rewards/queue {reward, giver}` is a test aid that queues a copy of a reward (`RewardsManager.QueueReward`).
+
+Garden:
+- `GET /garden {spots, seed, limit: 60, debug, waterRadius: 80}`: `beds` (index, id, name, centre, size, `water`, `neededToBeWatered`, `max`, `watered`, `days`, `plants`, `inGarden`), `plants` (name, position, `bed`, `stage`, `stageProgress`, `stageLength`, `harvestable`, `watered`, `bedWater`, `growthPerDayIfWatered`, `daysToHarvestIfWatered`, `produce`, `quality`, `harvestsLeft`, `seasons`, `noPlantingRadius`, `walkTo`), `summary`, `wateringCan` (water, capacity, `pourPerSecond`, `inHand`, `live`: watering, refilling, `atWaterSource`, where the spout lands), `water` (water colliders nearby), `seeds` (count, plant, seasons, `inSeason`), `freeSpots` with `spots: true`, `events` (planted, harvested, bedWatered, canRefilled), `boundaries` with `debug: true`, `job`.
+- `POST /garden/water {bed, all, full, run, timeout: 300, waterRadius: 150}`, `/garden/refill`, `/garden/harvest {plant, count}`, `/garden/plant {seed, count: 1, bed | x, y, z, force, leave: true}` start the garden job; poll `GET /garden/job` (mode, phase, results, the spout's measured reach, steps); `POST /garden/stop`. Tutorials in the way are pressed through (`{modals: stop}` stops instead); a decision stops the job.
+
+Decorate mode (furniture, decorations, planting, a shared meal's table):
+- `GET /decorate {radius: 12, limit: 25, storage: true, meals, quests: true}`: `awake`, `mode`, `subState`, `editActive`, `canEnterDecor`, `ftueComplete`, `canPlant`, `inHomestead`, `moving` (item, start reason, `from: storage | moved`, type, position, `rotationY`), `rotationSnap`, `raycastValid`, `bestHit`, `touched`, `placement` (the game's last check: `valid`, `reason` key, `message`, collider), `pages` (storage screen: page, categories, tabs, cells), `aim`, `storage` (placeable items in Storage and Pantry: name, count, category, type), `placed` (nearby: name, position, `rotationY`, type, `locked`, `questBlocked`, `on`), `questSteps` (loaded `QuestBehaviourPlaceDecoration`s and their counters), `questCosts` (the game's Place_Deco quest costs), `events` (placed with `from`, invalidAttempt with its reason, stashed, moveCanceled).
+- `POST /decorate/enter`, `/decorate/place {item, x, y, z, rotation | rotateBy, from, height, category, force, leave}`, `/decorate/move {item, nearX, nearZ, radius, x, y, z, rotation | rotateBy, from, force, leave}`, `/decorate/stash {item, nearX, nearZ, all, leave}`, `/decorate/rotate {rotation | rotateBy}`, `/decorate/cancel` start the decorate job; poll `GET /decorate/job` (outcome, error, results with the game's verdict, `extra.storageNow`, steps); `POST /decorate/stop`.
+- `POST /decorate/aim {x, y, z, from: above | camera | player | origin, ox, oy, oz, height: 1.5, frames: 3}` or `{clear: true}`: replaces the decorate ray (`DecorateInput.Touching.FireDumbRaycast`) until cleared or decorate mode ends; `y` defaults to the ground. `POST /decorate/pick {timeout: 2}`: pad tap of `Decorate/Pick`, answers with the events. `POST /decorate/leave`: hold `Decorate/ExitDecorateMode`.
+
+Shared meals:
+- `GET /shared-meal {guests: true, quests: true}`: `queued` (venue, date, `today`, guests, capacity, meals needed and available, loaded), `phase` (settingTable, cutscene, results), `inProgress` (participants with cravings, nearest meal and predicted satisfaction; `mealsPlaced`, `mealsNeeded`, `enough`, `onTable` with nearest seat; `opinions`), `location` (venue, `bellReady`, position, seats: chair, plate, guest, who sits), `venues`, `meals`, `mealInventories`, `guests` (the desk's list: `canInvite`, `cravingKnown`, `questGuest`), `letterDesk`, `questCosts` (the game's Send_Invite and Shared_Meal quest costs), `questGuests`, `lastResults` (per guest: meal, quality, satisfaction, XP earned, friendship level), `events` (queued, mealPlaced, complete, ended).
+- `POST /shared-meal/invite {guests, venue, run}`, `/shared-meal/start {confirm: true, run}`, `/shared-meal/place {dishes, force}`, `/shared-meal/eat {skip: true}`, `/shared-meal/run` (all three of the day) start the shared-meal job; poll `GET /shared-meal/job`; `POST /shared-meal/stop`.
+- `POST /debug/shared-meal {today | simulate}` (test aid).
+
+Shops:
+- `GET /shop`: `open` (shop, owner, page, money, `restocksInDays`, `cells` with `price`, `affordable`, `inventory`, `pickable`; `transaction`: item, quantity, max, each, total, buttons), `shops` (each loaded shop: owner, position, `shopkeepers` at work now, `open`, `restocksInDays`), `trades`, `boughtItemEvents` / `soldItemEvents` (the game never raises them), `job`.
+- `POST /shop/open {npc, page: buy, menus: stop | first, run, timeout: 150}` starts the job (poll `GET /shop/job`; `POST /shop/stop`). With a dialogue already open it carries on from there.
+- `POST /shop/trade {item, count: 1 | "max", mode: buy | sell, quality, confirm: true, force}`, `POST /shop/page {page}`, `POST /shop/close`.
+
+Mail:
+- `GET /mail {all, text: true, limit: 30}`: `active` (the mailbox's letters, newest first: `id`, `title`, `from`, `category`, `sent`, `state`, `read`, `attachments` with quality, `awaitingClaim`, `canClaim`, `claimProblem` with the stacks too many, `reward`, `text`, `signoff`), `queued` (they arrive at the next date change), `archivedCount` (`all` lists them), `mailboxes` (distance, `newMailFlag`, `blocked`), `screen` (the open mailbox: letters in screen order, selection, the empty and "backpack full" messages, the cells' wiring) and `history` (the game's `MailRead` and `MailClosed` events).
+- `POST /mail/open {name, run, force, timeout: 150}` walks up to the nearest mailbox and presses Use (the approach job; poll `GET /player/approach`). State `Mailbox` > `MailInspection`.
+- `POST /mail/read {mail, claim: true, timeout: 20}` reads each letter (or those matching `mail`: id, title or sender) and claims its items: the cell is selected through the EventSystem, then its own `OnPick` runs (the first reads, the second claims). Reports `read`, `claimed`, `notClaimed` (with the reason and whether the game showed "backpack full"), `inventoryChanges`, `questsChanged`, `steps`.
+- `POST /mail/close`: a tap of `MailboxUI/Back` on the virtual pad (it fires on release), else the screen's `OnBack`.
+- `GET /debug/mail {name, limit}`, `POST /debug/mail {mail | reward + giver | deliver}`: test aids (see the tools).
+
+Cutscenes:
+- `GET /cutscene {all, name, limit}`: `now` (each cutscene playing: `kind` questCutscene, cutscene, credits, questTimeline or night; `name`, `quest`, `skippable`, `holdsPlayer`, `paused`, `time`, `duration`, `playingFor`, `skip`: how), `skipPrompt` (shown, `secondsSinceButton`: the prompt shows for `showFor` 4 s after any button press), `signals` (`CutsceneManager.IsPlayingCutscene`, `QuestManager.IsQuestCutsceneActive`, the cutscene states, the screen fader), `history` (the last cutscenes: seconds, how they ended, when the prompt showed). `all` adds `loaded`: the quest cutscenes, quest timelines and quest-triggered scenes of the loaded scenes with their quests, and the cutscene manager's list.
+- `POST /cutscene/wait {timeout: 20 (max 25), settle: 1, timelines: true}` answers once nothing plays for `settle` seconds with the screen faded in, with the cutscenes that played meanwhile. Night scenes are not waited for.
+- `POST /cutscene/skip {method: auto | hold | direct, force, kind, timeout: 10}`: `hold` holds `UI/PickHold` on the virtual pad (its press shows the prompt; 1.75 s) and lets go once the game starts skipping; `direct` calls the game's cancel (`QuestCutscene.Skip`, the handle's `Cancel`, `CutsceneController.Cancel`, `CreditsUIScreen.Skip`; a quest timeline's `PlayableDirector.Stop`). A cutscene the player cannot skip needs `{method: direct, force: true}`; a night's scene is refused. Reports `promptShownAfter`, `skipStartedAfter`, `endedAfter` and the steps.
+- `POST /cutscene/play {name, allowSkip}`: test aid (see `debug_cutscene_play`).
+
+Dialogue:
+- `GET /dialogue` reads the line panel: speaker, text, player line, choices (`exit: true` on the exit response), `step` (`typing`, `choices`, `line`, `blank`), `ready`, `canLeave`, `node` (moves with every node the game puts on the panel, blank ones too) and `mode` (the dialogue screen's `Dialogue`, `Gifting` or `Trading`).
+  - A **blank step** is a node with no text: the box keeps the previous line (`stillShown`, `text` null) with the node's choices or hidden continue, or nothing while a scene changes (Continue then answers 409: wait).
+  - When a hand-in screen replaces the panel (`open: false`, the game state stays `Dialogue`), `handIn` has `screen` (`costChoice`, `tradeSelect`, `tradeCost`, `gifting`), the NPC, `selection` (each requirement: item or category, minimum quality, flavour, what was given; `given` as "1/3"; `offered`: the pickable stacks; `ready`: Confirm unlocked), and on the trade list `trades` (reward, costs with what the backpack holds, `valid` and `why`).
+- `POST /dialogue/continue {choice}`, `POST /dialogue/leave` (DialogueUI/Back: the exit response).
+- `POST /dialogue/give {items | item | auto, quality, confirm: true}` picks on the cost screen (EventSystem select, `PickSlot`, checked against the requirement count), then presses Confirm (`GiftUIScreen.ConfirmGift` or `TradingPanel.ConfirmTrade`, through the button's `onClick`).
+- `POST /dialogue/trade {item, pay, confirm: true, force}` picks a trade (`TradingRewardUIItem.OnPick`), pays (`pay`, else the first accepted stacks) and confirms.
+- `POST /dialogue/cancel {undo}`: the cancel button's call for the open screen (`ForceCancelGift`, `ForceCancel`, `CancelTrading`, the gifting panel's cancels); `restartedDialogue` lists any `QuestRestartDialogueOnCostGiftingCancel` that fired.
+- `GET /debug/handins {kind: cost|gift|trade, name, limit}` and `GET /debug/rewards {choice, name, limit}`: read-only setup aids. `POST /rewards/queue {choice: true}` makes the queued copy a choice of item.
+- `POST /input/release-stuck` lets go of the game's mouse and keyboard buttons that read as held. A stale `/Mouse/leftButton` keeps the interaction input in `Reset` (nothing highlighted, Use does nothing); `GET /player/interact` and the approach job name it.
+
+Quests and inventory (read-only):
+- `GET /quests` lists the tales (`TaskTrackerManager` root trackers).
+  - Each tale has its active steps: text localised through Articy, with `{count}`-style tokens resolved; progress; target places (`MapLocation`) and characters (`NPCConfig`), each with a position and a NavMesh `walkTo` point.
+  - `tracked` is the pinned tale's first step with text, which is what the HUD shows. `talesLog` says where the Lorebook lists a tale (`tales`, `discoveries` or not at all).
+  - It also reports fellowship progress and `IsFTUEComplete`. `{all: true}` adds every active quest (id, name, Articy technical name).
+  - The step trackers' own `TaskLocations` / `TaskCharacters` getters are not used: on first call they drop targets whose map location is not registered at that moment.
+- `versions.version` moves when what the player sees changes: a tale or step starts or ends, or a step's text or progress changes. `questsVersion` moves when the set of active quests changes; `completedCount` counts `QuestCompletedEvent`s, and `recentlyCompleted` names the last ten.
+- `POST /quests/wait {what: tracker|quests|completed, since, timeout: 20}` answers when that counter moves past `since`, waiting up to 25 s.
+- `GET /inventory` lists every non-empty inventory with its items and capacity in stacks (the number of cells on the inventory screen), the money, and the equipped tool with the tool wheel's slots. `changes` keeps the last item events: added, removed, transferred, and money changes. Recipes and Wardrobe are only counted unless asked for: `{inventory: id}`, `{full: true}`, and `{empty: true}` to list empty inventories too. `{ids: true}` adds each entry's item IDs (`ItemManager` IDs, lowest first; the Multiplayer mod gives each player a range of them, its G-09).
+
+Modals and tutorials:
+- `GET /modal` reports what is in the way, top-most first (`top`, `all`). Each blocker has a `kind`:
+  - `tutorialSlideshow`, `tutorialPrompt`, `tutorialActionPrompt` (a prompt that waits for an input action, e.g. "Open the Tool Wheel");
+  - `confirmPrompt` (`GenericConfirmPromptUI`), `modal` (any other `ModalUI`), `sleepConfirm`, `daySummary`;
+  - `rewardItemChoice`, `rewardItemTrashing`, `rewardAnimation`, `giftItemChoice`, `fishingBackpackSwap`.
+- Each has `title`, `text`, `page`, `buttons` (`label`, `clickable`, `selected`, `primary`, `path`), `choice` (a real decision), `choices` (the items offered), `answers` and `next` (what the helper would do).
+- `POST /modal/advance {choose, timeout: 20, settle: 3, toasts: true}` presses the primary button (or performs a prompt's action) until nothing blocks for `settle` seconds, the screen is faded in and no toast is counting down. It stops at a decision unless `choose` names it (a button label, `confirm` / `cancel` / `alternate`, or on a reward or gift item choice the item to take); `choose` is used once. The reward trashing screen and the fishing backpack swap are answered with `POST /backpack/choose`.
+- A reward item choice (`rewardItemChoice`) whose giver's item stage is not registered leaves the game's panel empty, with no way out for a player. `/modal` and `GET /backpack/choose` say so (`initialised: false`, the stage wanted and the stages registered); a pick then goes through the state's own `SelectionCompleted`, and `POST /backpack/choose {cancel: true}` through `SelectionCancelled` (the reward stays unclaimed).
+- `POST /modal/confirm {alternate}` and `/modal/cancel` answer a confirm prompt or the sleep confirmation.
+- `GET /tutorials`, `POST /tutorials/skip {skip, sticky}`: the game's Skip-tutorials setting. It is **stored in the save**: every save made while it is on keeps it, and loading a save sets it from that save. `sticky` re-applies it after each load (a postfix on `TutorialManager.ReadSaveGame`) until it is set again or the game quits.
+- `POST /ui/click {timeout: 10}` waits for the button to appear and become clickable.
+
+Icon grids:
+- `GET /grid {kind, grid, screen}` lists the visible cells, in screen order. Kinds:
+  - `item`: every `GenericUIGridItem`, i.e. the backpack, storage, cooking ingredients, reward and gift choices and shops;
+  - `recipe`, `station`, `seasoning`: the cooking screens' cards and choices;
+  - `slot`: the recipe's ingredient slots.
+- Each cell has its name, id, count, quality, `pickable`, `selected`, grid and screen. A recipe that cannot be cooked says what is missing.
+- `wiring` shows, per kind, what the button runs: `onClick` listeners and EventTrigger entries, as set in the prefab.
+- `POST /grid/pick {name, kind, grid, screen, quality, index, select, force}` selects the cell through `EventSystem.SetSelectedGameObject` (its select handlers run: highlight, details), waits a frame, then calls its pick method. Those are `GenericUIGridItem.PickSlot`, `RecipeUIItem.ConfirmRecipe`, or the station's, seasoning's or slot's `OnPick` / `OnClick`, each the method its `onClick` runs. A recipe in another category is found by cycling the categories.
+
+Cooking:
+- `GET /cooking {kitchen, stations}` reports:
+  - the sub-state and the recipe (fixed ingredients, ingredient categories, ideal texture);
+  - on the ingredient screen, the slots;
+  - during preparation, the station, its state and its minigame (kind, progress, taps / circles / shakes / hold time, whether it can end early) and the meal's texture so far;
+  - on the result screen, the meal and the store buttons;
+  - the last meals made (`MealMade`), and the kitchens nearby.
+- `{kitchen: true}` lists every station of the kitchen (locked ones too) with the minigame each action plays, its timer, and the texture it adds from no progress to full.
+- `POST /cooking/cook` starts a job; poll `GET /cooking/job` (phase, steps with times, result). `POST /cooking/cook/stop` stops it and releases the pad. Options:
+  - `{recipe}`;
+  - `{ingredients: [names in slot order]}`, else the best quality offered;
+  - `{stations: [preferred types]}`, else the game's default;
+  - `{seasoning: [names]}`, else the first offered;
+  - `{store: backpack|pantry, close: true}`;
+  - `{play: {stopAt, tapInterval, stirSpeed, shakeInterval, timeout}}`.
+- If the player is not cooking, the job walks up to the nearest kitchen's chopping board and presses Use. The kitchen must be reachable on foot: warp into the home first.
+- `POST /cooking/play {stopAt, timeout ≤ 25}` plays the current step on the virtual gamepad until it completes. It fails at once when the game waits for a station or seasoning pick.
+- `stopAt` is a progress (0..1) for every station, or `{Chop: 0.3, Fry: 0.6}` per station type. At that progress the player presses `CookingUI/ExitStageNow`.
+- `POST /cooking/confirm`, `/cooking/store {to}`, `/cooking/close`: the ingredient screen's cook button, the result screen's Backpack / Pantry, and Close on the recipe screen.
+- `POST /cooking/stations/unlock {type}`: test aid, the game's debug unlock for a station (the same as `POST /debug/unlock {category: station}`). It changes the save.
+- `POST /quests/skip {name, next}`: the game's quest skip.
+
+Time and sleep:
+- `GET /time {limit: 10}` reads `DateTimeManager`: `now` (text, year, month, day, weekday, hour, minute), `dayPeriod` and the season's `periods`, `season`, `weather`, `timeIsRunning`, `realSecondsPerGameHour` (60 on this install). `sleep` has the player's sleepiness: `state` (Normal, Drowsy, FallingAsleep, PassedOut), `drowsyAt`, `fallsAsleepAt`, `passesOutAt`, `untilDrowsy` / `untilPassOut` (game minutes and real seconds), `reminder` (the HUD flashes), `timesFallenAsleep`, `passOutMailSent`, `nextPassOutMail`. `dayTransition` is the night running (sequence, sub-state); `transitions` has the current and last nights with each sub-state's time, how they ended (completed, cancelled) and recent sleepiness changes. `beds` lists the `DayTransitionTrigger`s loaded nearby: `validPeriods`, `sleepAllowedNow`, `sleepAllowedFrom` (period, time, and how long until), `bedside` (the spot the game wakes the player at) and `reachableOnFoot` (true: a complete NavMesh path; null: only a partial one, which long walks still manage by the road graph).
+- `POST /sleep {bed, confirm: true, force, run: true, timeout: 240}` starts the sleep job; poll `GET /sleep` (phase, including `refused` when the bed's page has its Sleep button off from the start, as a joined player's in a Multiplayer room, and `waiting for the others` when a confirmed bed waits in a Multiplayer room under its everyone-in-bed rule, with no time limit while it waits; steps with times, result: dates before and after, sub-states, the summary's text, the autosave file, the player); `POST /sleep/stop` stops it. 409 at once when the bed does not work in the current period (unless `force`) or no bed is loaded. A failure says why the night did not start (never highlighted, with where to warp; out of hours; no transition). `{confirm: false}` stops at the question (answer with `/modal/confirm` or `/modal/cancel`). If a night is already running, it follows that one.
+- `POST /time/set {hour, minute}` or `{addMinutes | addHours}`: same date only (`OverrideTimeWithoutSleepSequence`). `POST /time/next-day {days: 1 (max 112) | season, day, hour, minute, teleport: false}`: `DoDayTransition("Debug", date)` to that many days ahead or to the next date in a season, followed by the sleep job. `POST /time/speed {realSecondsPerGameHour, pause}`. All three are test aids: the clock they move is saved with the next save, and `time/next-day` autosaves.
+
+Test aids (`GET /debug` lists them all, with the bridge tool and what each changes; every description starts with "TEST AID" and says whether it changes the save or only this session):
+- `GET /debug/items {name, kind: recipe|seed|tool|food, station, limit: 40}`: item types (`ItemManager.ItemTypeSets`), exact name or id first. Recipes come with the meal, fixed and variable ingredients, the stations the fixed ingredients can use, and the seasons.
+- `POST /debug/items/give {item, kind, count: 1, quality: 1-5, flavour, inventory}`: `ItemManager.CreateItem`, the quality and flavour aspects, `Inventory.Add`, as `InventoryDebugPanel`. Default inventory: the item's own (`StorageAspect.DefaultInventory`); recipes and seeds always go to theirs. A meal and its recipe share a name: the meal unless `kind: recipe` or "... Recipe". Items that do not fit are not added (`notAdded`). `ids` lists the new items' IDs.
+- `POST /debug/items/remove {item, kind, count: 1 | "all", quality, inventory}` destroys them (Backpack first). `POST /debug/money {set | add}`.
+- `GET /debug/unlocks {category, name, locked, limit: 200}` and `POST /debug/unlock {key | name, category, all, prompt}`. Categories: `tool` (`ToolUpgrades`), `station`, `recipe` (the recipe item), `room` (`House_UnlockArea_01`-`05`, `DecorationAreaManager.UnlockArea`), `garden`, `sharedMeal`, `map` (`MapLocation.UnlockID`), `object` (`Unlockable`s in the loaded scenes: chickens), `reward` (the rewards database's unlock keys). Everything but rooms and recipes goes through `UnlockManager.NotifyUnlockRequest`; a request for an object that is not loaded is kept (and saved) until it is.
+- `POST /debug/season {season | off}` and `/debug/weather {weather: Dry|Rainy|Snowy | off}`: `DateTimeManager.SetSeasonOverride` / `SetWeatherConditionOverride`, not saved.
+- `GET /debug/progress {name}`: friendship (level, XP, met), fellowship (act, village points, the act gates), clubs (level, XP, thresholds). `POST /debug/relationship {npc | all, level | xp | addXp, met, prompt}`, `/debug/fellowship {villagePoints | add}`, `/debug/club {club, level | xp | addXp, prompt}`.
+- `POST /debug/garden {water, beds, grow: days}`.
+- `GET /debug/story {all, type, name, limit, debug}`: the tales with a task-tracker root (`TaskTrackerRootFeature`) from the Articy database, in the order of their places on the Articy canvas (top to bottom), with each one's state. Default: acts and primary tales; `all` adds the rest. `debug` adds each tale's Articy path, canvas position and what leads to it in the flow.
+- `POST /debug/story/skip-to {quest, maxSkips: 40, stepTimeout: 20, timeout: 600, dialogue: continue|stop, backpackFull: cancel|stop}` starts the skip-to job; poll `GET /debug/story/skip-to` (phase, target state, each skip, the presses, the steps); `POST /debug/story/skip-to/stop`.
+- `POST /player/warp {place}`: a map place by name, as the quest debug panel's teleport.
+
+Saves:
+- `GET /saves` lists the saves newest first with type, file and play time; `continueLoads` is what Continue loads (the newest by its internal timestamp, not the last one played); `canManualSave` says whether the game allows a save now.
+- `POST /saves/save {slot: 0..3, expect | backup | force}` is the pause menu's Save (`TotsGameStates.SaveGame`). It answers once the file is written, with the new file's name. Because a new save becomes what Continue loads, it refuses unless `expect` maps every `*.tots` file in the folder to its SHA-256 as in a backup (the bridge's `save_checkpoint` sends it), or `force`.
+- `POST /saves/load {name | index, host}` loads a save from the world (quitting to the main menu first, as the Lorebook does) or from the main menu. `host: true` picks the save on the Load Game page the Multiplayer mod's Host Game menu opens (its `multiplayer_menu {open, host, press: "load"}`), so the mod hosts a room; with an older mod, or none, the main menu's own Load Game page. It returns at once; `lastLoad` in `GET /saves` shows progress.
+- Backups (bridge only) go to `%LOCALAPPDATA%\TOTS_MCP\save-backups\<time>-<label>\` (env `TOTS_SAVE_BACKUPS`). `save_discard_new` and `save_restore` first copy the folder as it is (`-pre-discard`, `-pre-restore`); `latest` skips those copies and means the newest backup taken with `save_backup` (before 2026-11-19 it took the pre-discard copy, so a restore after a discard put the discarded saves back). Each holds `Saves\*` and `UserPrefs.dat` (it names the last-used save) with a `manifest.json` of SHA-256 checksums. The game's data folder is `%USERPROFILE%\AppData\LocalLow\WetaWorkshop\TotS\` (env `TOTS_DATA_PATH`).
+
+**Steam Auto-Cloud.** The save folder is synced by Steam Auto-Cloud (the `steam_autocloud.vdf` marker files). Steam scans the folder when the game exits: it uploads new and changed files and deletes from the cloud what the game session deleted. A file deleted while the game is closed is not seen as deleted. At the next launch Steam downloads it again: on 2026-11-17 a checkpoint removed by `save_restore` came back, and Continue loaded it. Files restored to older contents (UserPrefs.dat) stayed restored. To roll a test run back for good:
+1. While the game still runs, call `save_discard_new` (deletes the saves written since the backup, after backing them up).
+2. `game_quit`. Steam deletes them from the cloud at exit.
+3. `save_restore` puts back what else changed.
+4. After the next launch, `save_backups {verify}` should report the folder identical.
+
+Or turn Steam Cloud off for the game during test runs (Steam → Tales of the Shire → Properties → General).
+
+Handlers run on Unity's main thread (requests wait up to 30 s for it); `/health` answers from the HTTP thread, and its `frame` stops advancing if the game is frozen.
+
+Other mods' tools: `GET /mods` lists them (answers from the HTTP thread), `POST /mods/{mod}/{tool}` calls one with the body as its arguments, and a read-only one answers `GET` too (`curl http://127.0.0.1:8765/mods/multiplayer/status`). `GET /multiplayer` and the `multiplayer` part of `/state` are the Multiplayer mod's `multiplayer_status` when it registers one, else a reflection read for older builds.
+
+## Extending: tools from other mods
+
+Another BepInEx plugin can give the agent tools for its own features. It needs no reference to TOTS_Control: its plugin class declares a method named `RegisterControlTools` taking an `Action<IDictionary<string, object>>`, any visibility, static or instance. TOTS_Control finds it through the BepInEx chainloader after the plugin has loaded (and every 2 s for plugins loaded later) and calls it once, on the main thread. Only BCL types cross, so the mod builds and runs without TOTS_Control, and players, who do not have it, never call that code.
+
+```csharp
+[BepInPlugin("me.lanterns", "Lanterns", "1.0.0")]
+public class LanternsPlugin : BaseUnityPlugin
+{
+    // TOTS_Control (a dev tool) finds this by name when it is installed. Nothing else calls it.
+    private void RegisterControlTools(Action<IDictionary<string, object>> addTool)
+    {
+        addTool(new Dictionary<string, object>
+        {
+            ["name"] = "status",                                   // the agent sees lanterns_status
+            ["description"] = "How many lanterns are lit.",
+            ["readOnly"] = true,
+            ["handler"] = (Func<string, string>)(args => $"{{\"lit\": {Lanterns.LitCount}}}"),
+        });
+        addTool(new Dictionary<string, object>
+        {
+            ["name"] = "light",
+            ["description"] = "Light a lantern and wait for its flame.",
+            ["inputSchema"] = "{\"type\": \"object\", \"properties\": {\"id\": {\"type\": \"integer\"}}, \"required\": [\"id\"]}",
+            ["handler"] = (Func<string, Task<string>>)LightAsync,
+        });
+    }
+
+    private static async Task<string> LightAsync(string args)
+    {
+        int id = (int)JObject.Parse(args)["id"];               // Newtonsoft ships with the game
+        Lantern lantern = Lanterns.Find(id) ?? throw new ArgumentException($"no lantern {id}");   // 400
+        if (lantern.Lit) throw new InvalidOperationException("already lit");                     // 409
+        await lantern.LightAsync();
+        return "{\"lit\": true}";
+    }
+}
+```
+
+| Key | |
+|---|---|
+| `name` | Required. `a-z`, `0-9` and `_`, starting with a letter. The agent sees `{mod}_{name}`, where `{mod}` is the plugin's name in lower case (other characters become `_`); the route is `/mods/{mod}/{name}`. |
+| `description` | Required. What the agent reads to decide when to call it; the bridge prefixes `[Lanterns mod]`. |
+| `handler` | Required. `Func<string, string>`, or `Func<string, Task<string>>` for work that finishes later. Runs on Unity's main thread with the arguments as a JSON object (the body, plus query values on a GET); returns JSON text. It must answer within 30 s (the server's limit for every request): start longer work and add a status tool to poll. |
+| `inputSchema` | Optional. A JSON string holding the arguments' JSON Schema (an object schema). Default: no arguments. |
+| `readOnly` | Optional. The tool changes nothing: it also answers `GET`, the bridge marks it `readOnlyHint`, and `/state` can embed it. |
+
+Errors: `ArgumentException` becomes a 400, `InvalidOperationException` or `NotSupportedException` a 409, `TimeoutException` a 504, anything else a 500 with the exception in the log; text that is not JSON is a 500 too. The server stays up whatever a handler does, short of blocking the main thread. A registration mistake (a bad name, a missing key, a handler of another type, an unknown key) is logged and listed under the mod's `problems` in `GET /mods`; if `RegisterControlTools` throws, none of its tools are added.
+
+The bridge fetches `GET /mods` for `tools/list` and lists the mods' tools after its own (a mod tool named like a built-in one is reachable only through `mod_call`). It declares `tools.listChanged`, polls `GET /mods` every 5 s, and sends `notifications/tools/list_changed` when the set differs from what the client last listed (the game started or quit, another instance was selected). `mod_list` and `mod_call` are always there for clients that do not refresh.
+
+Why a naming convention and not a contract assembly: a contract DLL would have to be shipped or vendored by every mod, and the mod would have to keep every call into it in methods that are never compiled when it is missing. The convention needs nothing from either side. What it gives up, a compile-time check of the descriptor, the `problems` list makes up for at the first start. The Multiplayer mod's tools are the worked example: `TOTS_Multiplayer\TOTS_Multiplayer\ControlTools.cs`.
+
+## How the pieces work
+
+- **Walking** (`Autopilot.cs`): computes a NavMesh path with the player agent's area mask and, every frame, writes the direction to the next corner into `PlayerMovement`'s movement input (a Harmony prefix on `PlayerMovement.ScriptUpdate`, the method that consumes that input). It only moves forward along the path: a corner is done once the hobbit is within 0.35 m of it or past it. Speed, animation, slopes and collisions are the game's own. It re-plans every 0.75 s, reports `Stuck` after 5 s without 0.25 m of progress measured along the path, not in a straight line (time when the game disallows movement — dialogue, cutscenes — does not count), and `TimedOut` after the timeout. Remote hobbits are never steered.
+  - **Long walks.** The NavMesh covers the world, but `NavMesh.CalculatePath` gives up on long paths and returns a partial one (on 2026-11-18 they ended 72-174 m short). Then the autopilot walks the game's road graph (`NavigationGraph`: the signposted network the map's guidance path follows), to the furthest node within 70 m that has a complete path, re-chosen every 2.5 s and when the node is near. Once the target has a complete path it goes straight there. Progress is measured along the path, then the road route, to the target.
+  - **Sidesteps.** Road-graph nodes stand at signposts, and posts, fences and animals are solid but not cut out of the NavMesh. When the hobbit has steered for 0.75 s without moving 0.2 m, it walks sideways for 0.6 s, to the side with more open NavMesh (alternating), then re-plans.
+  - **Facing.** Facing input with no movement input turns the hobbit on the spot (`PlayerMovement.ManualMove`). The approach job uses this to face its target.
+  - Skipping (`run`) slows to a walk for the last 3 m so the hobbit does not overshoot.
+- **Approach** (`Navigation.cs`): a job on top of the autopilot.
+  - It reads the target's position every frame: an NPC's live object, or for one not in the world the map location the game places them at. A moving NPC is re-aimed when they have moved 10% of the remaining distance (0.3-5 m), without restarting the walk.
+  - For an object it walks to a stand point rather than the nearest NavMesh point, which can be on a roof or a stair above it. A stand point is 0.8-1.7 m beside the object, at most 0.4 m above and 1.4 m below its base, with the shortest complete path and the object's front side preferred. The points from which the game's own touch test reaches the object (`Targets.InReachFrom`: the sphere in front of the feet and a clear line to its collider, as `InteractionInput.GetGamePadTouchedInteractable` does) go first: the kitchen pantry can be touched only from inside its nook, 6 of its 20 points, and the 8 nearest by path from the east side of the house were all elsewhere (TOTS_Multiplayer's BUG-66). The first step names how many reach it.
+  - On arrival it faces the target and checks that the game highlights it (`InteractionInput.TouchedInteractable`, the object or a child of it). The game's gamepad targeting is a 1 m sphere about 1 m in front of the player at waist height, so close and facing is what counts.
+  - If the target is not highlighted, it steps closer once (an NPC) or tries the next stand points, up to 8 (an object). When something else wins the highlight (a higher-priority interactable beside the target, such as a story "look at" prompt by the bed), it tries the stand points furthest from that thing first. Then it presses Use (`InputPress`) and waits for a reaction: game state, inventory or quest version, or the object gone. It reports 0.75 s after the first one, or after 3 s.
+  - Targets: `GET /npcs` reads `NPCManager` (the named cast, their `NPCHub` when spawned, `GetCurrentNPCLocation`, `GetActiveScenario`) plus every other `NPCHub`. The objective is the pinned tale's first active step with text, the HUD's rule, read from the step's own target dictionaries as `GET /quests` does.
+- **Button presses** (`InputPress.cs`): Harmony prefixes on `InputManager.InputButtonJustPressed` / `InputButtonPressed`, the helpers the game reads every button through, make one input action read as pressed for one frame, like a tap. Whatever listens for that button reacts as for a real press.
+- **Virtual gamepad** (`VirtualGamepad.cs`): an Input System `Gamepad` device added with `InputSystem.AddDevice` on first use and removed when the game quits. Requests set the wanted state (buttons, sticks, triggers, each with an optional timer); once a frame (`LateUpdate`) the plugin queues a state event if it changed, and the Input System applies it at the start of the next frame. So a press is always seen for at least one frame, a release for at least one frame before the next press of that button, and the game reads the pad exactly as a real one: `InputButtonJustPressed` / `Pressed` / `JustReleased`, `ReadValue<Vector2>()`, and the actions' `started` / `performed` / `canceled` callbacks. The game binds its actions to all devices and starts in its GamePad control mode; gamepad input keeps it there, and real keyboard keys, mouse buttons or mouse movement switch it to mouse and keyboard (`ControlModeInput.ActionPerformed`). Stick values are camera-relative, as for a player (`GET /gamepad` reports the camera yaw). The Input System disables devices that cannot run in the background when the window loses focus, so the plugin answers that query for the virtual pad (`InputSystem.onDeviceCommand`) and it keeps working behind other windows. The one-frame `InputPress` patches and the walking autopilot work alongside it; while the autopilot walks, it overrides the left stick.
+- **Quest and inventory reads** (`Quests.cs`, `Inventories.cs`): they only read game state. `QuestWatch` listens to `QuestsChangedEvent` / `QuestCompletedEvent` (static game events, subscribed once) and to the world-scoped `TaskTrackerManager.QuestProgressionChanged` / `PinnedQuestChanged`. After any of them, and at least every 0.5 s, it rebuilds a signature of the tracker (tales, active step keys, progress values, pinned tale, FTUE flag) and of the active quest IDs. A version only moves when its signature changes, so bursts of events with no visible effect do not move it. `InventoryWatch` subscribes to `InventoryManager.AddedItem` / `RemovedItem` / `TransferredItem` and polls `PlayerCurrency`.
+- **Interact** (`Interact.cs`): presses `Interaction/Use`. The game's `InteractionInput` then acts on what it has highlighted (`TouchedInteractable`: the best interactable in a small sphere just in front of the player), so targeting, the interaction state machine and animations are the game's own. The press is refused when nothing is in reach.
+- **Dialogue** (`Dialogue.cs`): reads the active `DialoguePanel` (speaker, line, choices) and presses `DialogueUI/Continue` (or `DialogueUI/Back` to leave). A postfix on `DialoguePanel.InitDialogue` records each node the game puts on the panel, which is how blank steps (no text) are told from lines. The panel's own rules apply: a press while a line types finishes it, the next press is accepted about half a second after the line is done, and with choices on screen the press answers with the selected one (`choice` selects it first). `ready` in `GET /dialogue` mirrors those rules (`canProceed` alone stays true for half a second after a new line while the game still holds its choices back), and `pending` marks the moment between an answer and the next line. The panel also closes during scripted scenes between two dialogues (the NPC walks you somewhere, a warp) while `gameState` stays `Dialogue`; `dialogue_continue` waits through those. To talk to someone, walk to their position with tolerance about 0.7 m: at 1.2 m the game sometimes does not highlight them.
+- **Modals** (`Modals.cs`): `GET /modal` finds active `TutorialPromptBase` (slideshow and prompt), `GenericConfirmPromptUI`, `ModalUIGameStateUI`, `DayTransitionConfirmationPageUI` and `DayTransitionSummaryPageUI` components, and reads reward and gift sub-states from `GameStateManager`'s awake state chain. Buttons are pressed with `Button.onClick.Invoke()`, only once `IsInteractable()` (tutorial buttons are locked 1-2 s per page). An action prompt is closed with `TutorialPrompt.OnConfirmButtonClicked`, which is what the action's `performed` callback calls; if the prompt says so, closing it performs the action (the tool wheel opens). Toasts are `PromptController`'s containers. The helper treats toasts parked in `WaitingForStateChange` as not counting down, because they wait for a game state that allows prompts.
+- **Grids** (`Grids.cs`): finds the cells by component type (`GenericUIGridItem`, `RecipeUIItem`, `PrepAndCookStationSelectUI`, `CookingStationSeasoningUIItem`, `IngredientSelectUIItem`) and sorts them by screen position, because pooled grids wrap each cell in its own container. A pick selects the cell's button through the EventSystem, then calls the method its `onClick` runs; the wiring was read from the prefabs at runtime.
+- **Cooking** (`Cooking.cs`): the cook job and `/cooking/play` drive the virtual gamepad once a frame.
+  - Each minigame's input:
+    - tap: `CookingUI/Select` every 0.12 s;
+    - stir: left-stick circles at 720°/s, since `StirGamepad` is the left stick;
+    - shake: the left stick flicked along the station's axis every 0.1 s, staying at least 3 frames on each side, because the game only updates a shake's progress on frames without a reversal;
+    - instant: the player just waits.
+  - Timer stations (the frying pan, the saucepan) fill by themselves, and each tap or circle takes time off the timer.
+  - A step is done when its `PreparationStep.StepComplete` is set.
+  - Tutorials are checked cheaply every frame (`Time.timeScale == 0`, or a Tutorial / ModalUI / Reward game state). The full `Modals.Scan` takes about 0.3 s, so it runs only then, at most every 0.3 s; run every frame it held the game at about 3 fps.
+- **Fishing** (`FishJob.cs`, `Fishing.cs`): `FishingWatch` follows the minigame every frame.
+  - It subscribes to `FishingController.FishCaught` for each catch's data, and Harmony postfixes on the controller's stash and release calls mark the catch kept or released.
+  - State changes give the fish lost and why.
+  - **Choosing a spot.** The job picks a stand spot on a ring around a shadow. The game's own cast test is checked every 0.5 m along the lane: the nearest valid hit straight down must be a `FishingTarget`. Nothing solid may block the line of sight, and the spot must have a complete NavMesh path.
+  - **Aiming and casting.** It turns the camera with the right stick, because the cast follows the camera. It holds `A` and steers the hobbit with the left stick while the cast charges (`TurnDuringCasting`). It lets go when the cast effort, read every frame, matches the fish's distance.
+  - **Hook and reel.** It taps Hook on the first `ReadyForStrike` frame. Reeling sets the left stick and the right trigger every frame.
+  - **The Reel press.** Reel is an input callback, and `A` is bound to both Hook and Reel. So after the hook the trigger starts let go, and it is pressed again if the game does not start reeling.
+  - **The catch card.** The card's Keep or Release is pressed through its `onClick`.
+  - **Pauses.** They are detected cheaply every frame (`timeScale` 0 or state `ModalUI`). The modal helper's full scan runs only then.
+- **Gathering** (`Gathering.cs`):
+  - The listing applies the game's own tests: `ForageableItem.CanShowAsInteractable` (the tool in hand, `IsHarvestable`) and its private room check `CheckSpaceInInventory`.
+  - Spawners are matched to their items through each `ItemSpawner`'s item list. Their `ItemSpawnerLocation` and its `ForagingLocationDatabase` entry give the season, the refresh days and the spawn-count weighting.
+  - `ForageWatch` records picks with Harmony postfixes on `ForagingManager.NewForageablePickedEvent` (raised only when an item was added), `ForageableItem.Interact` (a Use that added nothing), `CollectibleInteractionHandler.Interact` and `BackpackCapacityPrompt.BackpackFull` (the game's backpack-full prompt).
+  - The gather job runs the approach job on each forageable's root object and reads `ForageWatch` afterwards. A Use that added nothing although the item would fit and the plant is still there is recorded as `pending` (the Multiplayer mod asks the game that decides the area, G-13): the job then waits up to 12 s for the pick, for the plant to go (someone else picked it first: skipped, not a failure), or for the backpack-full prompt.
+- **Why an object is never highlighted** (`Targets.InteractableProblem`, used by the approach job and `/storage`): an active `BlockInteraction` switches its `Interactable` off; the component or its colliders are off; or every collider whose `GameCollider` leads to it is switched off (the chicken trough). A story "look at" prompt (`LE_…`, a Lookem) has priority over what it sits on until it has been used once: the approach names it.
+- **Storage** (`Storage.cs`): `StorageUIScreen` is driven through its own handlers. Cells are selected through the EventSystem and picked with `PickSlot` (its grids' `ItemPicked` handlers move the stack). The quantity picker is answered with its `OnIncrementValue` / `OnIncrementValueMax` and `ConfirmAndCloseQuantityPicker`. Categories are cycled with `OnNextCategory`, and the screen is closed with `OnClose`.
+- **Garden** (`Garden.cs`): beds are the loaded `GrowthMedium`s (their soil is their `SoilCollider`s), plants `GardenManager.Gardenables`. The garden job is one coroutine per call. Watering stands where the can's spout, measured on the first pour (about 0.5 m ahead), lands on the bed's soil, keeps 0.28 m off every bed's frame and has a complete NavMesh path; it holds `Interaction/Use` on the pad and stops when the bed's water reaches what counts as watered, or when it stops rising. A spot where the game highlights something else is avoided (Use would go to it); a story look-at prompt on every side is used once and its monologue run. Refill stand points are found by casting the can's own forward-down water test from points on the bank, then confirmed by the can's live `m_IsAtWaterSource`. Planting goes through the backpack screen (`ClickSeedBagTab`, then the seed cell's `PickSlot`) and decorate mode; free spots are sampled on each bed's soil every 0.15 m and kept apart by the plants' no-planting radii. `GardenWatch` records `NewPlaceableSeedPlantedEvent`, `NewPlantHarvestedEvent`, `PlantWateredEvent` and the can's `Refill`.
+- **Decorate aim** (`Decorate.cs`): a Harmony prefix on `DecorateInput.Touching.FireDumbRaycast` (the decorate ray: camera forward on a gamepad) builds the ray to the asked point instead, runs `DecorationUtils.BiDirectionalRaycastAll` and the game's own `FilterRaycastHitsTrueFirst`, and records the hit. Everything after it (the placeable's position, `CheckMoveValidity`, the invalid prompt, placing on `Decorate/Pick`) is the game's. A postfix on `Placeable.CheckMoveValidity` keeps the last verdict and reason key; postfixes on `DoOnValidPlacement` / `DoOnInvalidPlacementAttempt` record the events. `DecorateWatch` clears the aim a second after decorate mode ends.
+- **Decorate job** (`DecorateJob.cs`, `Jobs.cs`): `JobBase` runs one coroutine per call (exceptions and the deadline end it; cutscenes pause the deadline) and presses through first-time tutorials. `DecorateJobBase` holds the steps the decorate and shared-meal jobs share: enter (hold `Interaction/GamePadOpenDecorationMode` past `DecorateLongPressDuration`), take from storage (pad Y, the category's `DecorationStorageButton`, the `InventoryFilter` tab whose index holds the item, the cell's own `PickSlot`, which runs `DecorationUtils.UnstashAndDecorate`), aim (the override; eight frames for the item's normal to settle), rotate (the triggers at a strength that falls with the remaining angle, watching the item's yaw), place (pad A, then the game's placed or refused event), touch a placed item (rays from above, the camera, the player and eight sides until `Touching.TouchedPlaceable` is it), stash (hold dpad down for `HoverStashDuration` / `MoveStashDuration`), cancel (pad B). After a placement from storage the next item of the kind, which the game takes out, is put back. Events come from postfixes on `DoOnValidPlacementWithOrigin` (only items still placed), `DoOnInvalidPlacementAttempt`, `InventoryManager.DoStashedPlaceable` and a prefix on `DecorateInput.Moving.Exit` (failures).
+- **Shared meals** (`SharedMeal.cs`): `SharedMeals` reads `SharedMealManager` (the queue, the controller of a meal in progress), the loaded `SharedMealLocation`s (seats: `ChairNPCPairs`, plates: `MealArtPos`) and the desk's list. `SharedMealJob` (on `DecorateJobBase`) drives the letter desk (the approach job presses Use; the planner's own buttons through the EventSystem, the venue with `CharacterCustomisation/ReduceValue`, `TownsfolkDisplayUI.OnPick` per guest, `SharedMeals/ConfirmAttendees`, the letter's confirm), the bell (Use, the start prompt's Confirm), the table (the Meals category, each dish aimed at its guest's plate, since the game gives each meal to the guest nearest it), Start Meal (`SharedMeals/Start Meal` on the Edit page), the cutscene (a hold of `UI/PickHold` once its timeline plays) and the results (pad A, then Continue). `SharedMealWatch` records the game's queue, meal placed, complete (the results, read before the controller is destroyed) and end.
+- **Shops** (`Shops.cs`): the shop job approaches the shopkeeper, continues their dialogue (`Dialogue.Continue`) until a choice is a `DialoguePlayer.ShopResponse` (read by reflection: its page), and picks it. On the screen, cells are the `BuyUIPanel` / `SellUIPanel` grids' `GenericUIGridItem`s (EventSystem select, `PickSlot`); the transaction modal is driven by its own `OnIncrementValuePressed` / `OnIncrementValueReleased` / `OnIncrementValueMax` and its confirm button. Trades are recorded by postfixes on `BuyUIPanel.CompletePurchase` and `SellUIPanel.CompleteSale`, with the money before and after.
+- **Item choices** (`Storage.cs`, `ItemChoices`): `ItemTrashingPanel` and `ItemChoicePanel` cells are picked the same way, then their confirm button's `onClick` runs once `SelectionRequirementMet()`. Cancelling calls the panel's `DoClose`, which undoes picks one by one and then cancels. The fishing swap is `FishingInventoryScreen`: a pick calls `ConfirmSelected`, which destroys that stack and keeps the fish. The reward choice's state fills its panel only when the giver's item stage (`CharacterItemStage`) is registered; when it is not, the harness calls the state's own `SelectionCompleted` (the chosen item created from the reward's variation, as the panel would) or `SelectionCancelled`.
+- **Hand-ins** (`HandIns.cs`): `DialogueManager`'s `DialogueUIScreen` swaps its line panel for `GiftUIScreen` (a quest's cost hand-in), `TradingPanel` (trades) or `GiftingPanel`. Both cost screens are a `CostSelectionUI`: its backpack grid (`GenericUIGridItem` cells, picked with `PickSlot`, so the grid's own `ItemPicked` handler fills a requirement and takes the stack out of the backpack) and its requirement panel (read for what is wanted and given). The screen is reused and gets its new filter at the end of the frame it opens in, so picks wait for a pickable cell. Trades are `TradingRewardUIItem`s, selected through the EventSystem and picked with `OnPick`. A postfix on `QuestRestartDialogueOnCostGiftingCancel.QuestActivated` records restarts after a cancel. `GET /debug/handins` walks `ArticyDatabase.Objects` for the `CostHandIn`, `Gifting` and `Trading` features and reads `QuestCostsManager`'s and the trading handler's databases.
+- **Clock and sleep** (`Clock.cs`): `GET /time` reads `DateTimeManager` and its `PlayerSleepController` (private fields, readable because Assembly-CSharp is publicized). `DayWatch` checks every frame for a day transition (`DateTimeManager.m_ActiveDayTransitionController`, and the `DayTransitionGameState`'s active sequence and sub-state) and for sleepiness changes, and records each with its time. The sleep job walks to the bed's bedside spawn point (`BedSpawnPointProvider`, where the game wakes the player: on the bedroom's own floor), approaches the bed with the approach job and presses Use. It confirms with `DayTransitionConfirmationPageUI.ConfirmDayTransition` (what the Confirm button runs) and presses the day summary's Continue button once it is clickable (it appears 2 s after the page opens). It is done when the transition has ended, the player can move and the save manager is idle (the game autosaves as the night ends); it compares the save folder before and after to name the autosave. The time aids are the game's own debug-panel calls: `OverrideTimeWithoutSleepSequence`, `DoDayTransition("Debug", date)` (with `OverrideTeleportPlayerOnDebugSequence` set for the call only), `GameHourDurationInRealTimeSeconds` and `OverrideEnableTiming`.
+- **Cutscenes** (`Cutscenes.cs`): every frame `CutsceneWatch` reads what plays (cheap field reads): `QuestCutSceneGameState`'s current handle (state `CutScene`) and its `m_AllowCutsceneSkipping`; `CutsceneManager`'s active controller (state `Cutscene`); `CreditsGameState`; quest timelines, found by postfixes on `QuestTimeline.DoActivated` and `QuestCutsceneTimelineListener.DoActivated` because they play with no game state; and the day transition's scene sub-states. It records when each starts and ends and how (played to the end, skipped by the hold, the game's cancel or the quest skip, through a prefix on `QuestCutscene.Skip`).
+  - **Holds the player.** Quest cutscenes leave `MovementAllowed()` true, so the cutscene states, not movement, decide. While one holds the player the autopilot stops steering (it walked the hobbit through one before) and its timeout pauses; the approach job, `gather` and `debug_story_skip_to` pause their timers and wait; `modal_advance` counts it as in the way and does not run its 0.4 s modal scan meanwhile (the cutscene states disable prompts).
+  - **The skip** is the player's: the game only reads `UI/PickHold` while the skip prompt shows, 4 s after any button press (`InputSystem.onAnyButtonPress`); the virtual pad's press is a real device event, so the hold's own press shows the prompt and 1.5 s later the game skips (a quest cutscene fades to black for 0.4 s first).
+- **Mail** (`Mail.cs`): reads `MailManager` (a static instance; its lists are private fields, readable because Assembly-CSharp is publicized). Texts are localised through Articy with the letter's variables, as the letter's `LocalizedText` does. The mailbox screen is driven through its cells: EventSystem select (the cell's `OnSelect` shows the letter), then `MailListUIItem.OnPick`, what the button runs. The game's own `ReadMail` / `ClaimMail` throw a `NullReferenceException` on the six-cell list's empty placeholders after doing their work; the harness catches it and carries on.
+- **Saves** (`Saves.cs`, bridge `SaveBackups.cs`): a checkpoint is `TotsGameStates.SaveGame(slot)`, which runs the game's `SaveGameState`. On PC (`SaveFileSystemWin32`) every save is a new file `Saves\<name>.tots`; an existing file is never overwritten (the game adds `_1`), and autosaves beyond the newest five are deleted after every save. A load from the world calls `TotsGameStates.RestartGame` (the Lorebook's Quit to Main Menu, which the Multiplayer mod patches to leave its room), waits for the main menu, then loads. It counts as done once the game has been through its loading state, is in the world with a new player object, and the save manager is idle. `TotsSystemGameStates.Current` reads InWorld for a frame or two after `LoadWorld`, before loading starts.
+- **Warp**: the game's `PlayerManager.WarpActivePlayer`, which waits for the destination's scenes to stream in. A warp to a place uses `NavMeshUtils.GetTeleportToPosition` by its `MapLocation`, facing it, as the quest debug panel does; every map place is registered wherever the player is.
+- **Test aids** (`Debug.cs`, `Story.cs`): each calls what the game's own debug panel calls (`InventoryDebugPanel`, `ToolsDebugPanel`, `MiscDebugPanel`, `HomeProgressionDebugPanel`, `RelationshipDebugPanel`, `ClubDebugPanel`, `GardeningDebugPanel`, `DateTimeDebugPanel`, `QuestDebugPanel`).
+  - **Story order.** The main tales are siblings in one Articy flow container, chained by output pins but started by hubs, dialogues and conditions, so a walk of the flow does not give their order. Their places on the Articy canvas do: the designers laid them out top to bottom in story order.
+  - **Skip-to.** Every 0.25 s the job checks the target's quest state; otherwise it skips the tracked step of the tale that holds the target (or the pinned primary tale) with `QuestManager.SkipQuest`, which queues every node inside it; each runs its skip action as it becomes active (warps, items, dialogue). It waits until the step ends or the active quest set changes; after `stepTimeout` it skips the whole tale once, then gives up. In between it continues dialogue (first choice), presses tutorial and modal buttons (the full modal scan only while the game is paused or in a modal, reward or day-transition state), closes the tool wheel (quests wait while it is open; the rod tutorial opens it), and cancels a reward trashing screen (`ItemTrashingPanel.DoClose`; the reward stays unclaimed).
+- **Continue**: calls `FrontEndMainMenuPage.OnContinue`, the same method the button calls, so mods patching it (Multiplayer) run. **Load by name** calls `SaveGameManager.LoadGame` + `LoadWorld` directly, bypassing such patches.
+- **Press any key**: `yapmTotsInitialFlow.Proceed()`, which the title screen's input action calls.
+- **Screenshot**: `ScreenCapture.CaptureScreenshotAsTexture` at end of frame, downscaled to `maxWidth`.
+- **Background running**: the plugin sets `Application.runInBackground` (config `Server / Run In Background`), so the game keeps updating while another window has focus.
+
+## Config
+
+`BepInEx\config\TOTS.Control.cfg`: `Enabled`, `Port` (the next nine are tried if it is taken, so a second instance gets 8766), `Run In Background`. `TOTS_CONTROL_PORT` in the game's environment overrides the port. A second copy started by `game_launch` has its own `BepInEx_Pn\config\` ([Two copies of the game](#two-copies-of-the-game)).
+
+## Status
+
+Run in game. Walking, interact and dialogue were tested on 2026-11-15; NPC and place lookups, walking to the objective, walking up and interacting, long walks and walk-in interiors on 2026-11-18. The virtual gamepad (sticks, held buttons, release-fired taps) and the quest and inventory reads were tested on 2026-11-17. The modal helper, the tutorial switch, checkpoints, in-world loads and save backup/restore were tested on 2026-11-17 too; confirm prompts and the sleep screens were not reached then. Cooking (whole meals with chop, frying pan, pickling jar and assembly on the pad, the texture target met), the grid picks and the quest skip were tested on 2026-11-18. So were the clock, a night in bed from the confirmation to the next morning, passing out at midnight, the debug night, the time aids and the game-state waits (2026-11-18); the player's home turned out to be reachable on foot. Stir was not reached: no cookable recipe offered a saucepan or mortar. Fishing was tested on 2026-11-18: `fish_catch` played Old Noakes' quest to its next step, released fish, walked to the bank, fished a second location, and landed a forced Pike and Big Beastie at 60 fps. Junk items and `modals: stop` were not reached. Gathering, the pantry's storage screen, the reward trashing screen and the fishing swap were tested on 2026-11-18. The test aids were tested on 2026-11-18: items, money, unlocks (the watering can, the saucepan, a room, a garden area, the chickens), the clock, season, weather and a debug night to 1st Autumn, friendship, fellowship, clubs, warps to named places, the story list and a skip from the save's start to "A Table of Friends"; with them stir was played in `cook` and the chicken trough opened. Dialogue hand-ins were tested on 2026-11-18: a quest's cost choice (Willow's Windfall Wood, given and cancelled; the quest moved on), trades (two in a row, and both cancels), blank steps and leaving with Back; and a reward item choice, forced with `debug_reward_queue {choice: true}` because no reward in the game's data offers one, answered and cancelled through its game state since the game's own panel stays empty. Category and meal costs, a restart on cancel and the gifting panel were not reached. Cutscenes and mail were tested on 2026-11-18: a story cutscene (the writing desk in "A Table of Friends") was detected and waited out; the hold skipped a replayed quest cutscene and the intro scene; the approach, skip-to and `modal_advance` waited through cutscenes; the night's scenes have no skip. `mail_check` read the save's letters, a pass-out letter and a reward mailed because the backpack was full, which it claimed once there was room. No quest timeline or credits were reached. Gardening and shops were tested on 2026-11-19: lettuces planted through the Seed Bag and decorate mode with the aim override, watered by holding Use, grown over two debug nights, harvested and sold to Willow; furniture bought from Willow and seeds from Farmer Cotton; the game's refusals (out of season, outside the garden, not on soil, too close, can't afford) reported. Real nights between garden days and rain were not tried. Decorating and shared meals were tested on 2026-11-19: furniture and decorations taken out of storage through its own screen, turned with the triggers and placed in the garden, on a table and on the home's walls, moved, stashed and put back, with the game's refusals in its own words; "A Table of Friends" played through its shared meal (invite at the letter desk, the bell the next day, a dish on each guest's plate, the cutscene skipped, the results), a second meal with other guests, and the refusals (not today, already queued, not enough meals, a dish off the table). The garden-bed step that counts placements was not reached, nor other venues or a missed meal. Mods' tools were tested on 2026-11-19 with the Multiplayer mod on Photon: the bridge picked its seven tools up when the game started (`list_changed`), and they hosted a room from inside a world, spawned and removed test bots, renamed the player and left the room; a successful join was not tried then. Two copies of the game were run on 2026-11-19 (H-01): `game_launch {instance: 2}` started the second, it joined the first's room through `game_quickstart {join_multiplayer: true}`, and `game_quit` / `read_log` acted on one copy each. TODO.md lists what a full playthrough still needs and what has been tested.
+
+## Safety
+
+The API can teleport the player, load saves and quit the game. It listens on 127.0.0.1 only and is meant for development installs: disable it (`Enabled = false`) or remove the DLL for normal play.

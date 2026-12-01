@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Out-of-game half: a stdio MCP server that exposes the TOTS_Control HTTP API (plus launching the game,
+         reading the BepInEx log and screenshots) as tools for Claude Code. No package dependencies. -->
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net9.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>TOTS_McpBridge</RootNamespace>
+        <Version>0.1.0</Version>
+        <InvariantGlobalization>true</InvariantGlobalization>
+    </PropertyGroup>
+
+    <!-- Every running MCP client (one per open Claude session) has the output DLL loaded, so it cannot be overwritten,
+         and a plain build fails to copy it. Windows does allow renaming a loaded image: move the old DLL and PDB into
+         stale\ just before they are replaced, so the build always installs the new bridge. Running bridges keep their
+         old code; new sessions start the new one. Stale copies are deleted by a later build once nothing holds them. -->
+    <Target Name="MoveLockedOutputAside" BeforeTargets="CopyFilesToOutputDirectory" Condition="'$(OS)' == 'Windows_NT'">
+        <PropertyGroup>
+            <_BridgeOutDir>$([MSBuild]::NormalizeDirectory($(ProjectDir), $(OutDir)))</_BridgeOutDir>
+            <_BridgeStale>$(_BridgeOutDir)stale\</_BridgeStale>
+            <_BridgeOut>$(_BridgeOutDir)$(TargetFileName)</_BridgeOut>
+            <_BridgeObj>$([MSBuild]::NormalizePath($(ProjectDir), $(IntermediateOutputPath), $(TargetFileName)))</_BridgeObj>
+            <_BridgeStamp>$([System.DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff'))</_BridgeStamp>
+            <_BridgeReplacing Condition="Exists('$(_BridgeOut)') and Exists('$(_BridgeObj)') and $([System.IO.File]::GetLastWriteTime('$(_BridgeObj)').Ticks) &gt; $([System.IO.File]::GetLastWriteTime('$(_BridgeOut)').Ticks)">true</_BridgeReplacing>
+        </PropertyGroup>
+        <Exec Command="if exist &quot;$(_BridgeStale)&quot; del /q &quot;$(_BridgeStale)*.old&quot; 2&gt;nul" IgnoreExitCode="true" StandardOutputImportance="low" />
+        <ItemGroup Condition="'$(_BridgeReplacing)' == 'true'">
+            <_BridgeAside Include="$(_BridgeOutDir)$(TargetName).dll" />
+            <_BridgeAside Include="$(_BridgeOutDir)$(TargetName).pdb" Condition="Exists('$(_BridgeOutDir)$(TargetName).pdb')" />
+        </ItemGroup>
+        <Move SourceFiles="@(_BridgeAside)" DestinationFiles="@(_BridgeAside->'$(_BridgeStale)%(Filename)%(Extension).$(_BridgeStamp).old')" ContinueOnError="true" />
+    </Target>
+
+    <!-- The harness core shared by every game (UNITY_BUILD_MCP main) -->
+    <Import Project="../Core/Bridge.props" />
+
+</Project>
