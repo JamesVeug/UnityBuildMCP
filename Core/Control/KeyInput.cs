@@ -50,9 +50,25 @@ public static class KeyInput
             added = true;
         }
 
+        // A window without focus: the Input System's default (ResetAndDisableNonBackgroundDevices) disables the keyboard and
+        // drops its events. For the press it ignores focus and the keyboard is on; the game's setting comes back after the release.
+        InputSettings settings = InputSystem.settings;
+        InputSettings.BackgroundBehavior? restore = null;
+        if (!Application.isFocused && settings.backgroundBehavior != InputSettings.BackgroundBehavior.IgnoreFocus)
+        {
+            restore = settings.backgroundBehavior;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        }
+
+        bool wasEnabled = keyboard.enabled;
+        if (!wasEnabled)
+        {
+            InputSystem.EnableDevice(keyboard);
+        }
+
         Key[] down = held.Concat(new[] { key }).ToArray();
         InputSystem.QueueStateEvent(keyboard, new KeyboardState(down));
-        Releaser.Instance.ReleaseAfter(keyboard, frames);
+        Releaser.Instance.ReleaseAfter(keyboard, frames, restore);
         Pressed++;
         Last = $"{string.Join("+", down)} for {frames} frame(s) at frame {Time.frameCount}";
         return new
@@ -61,6 +77,9 @@ public static class KeyInput
             frames,
             keyboard = keyboard.name,
             keyboardAdded = added,
+            keyboardWasEnabled = wasEnabled,
+            focused = Application.isFocused,
+            focusIgnoredForThePress = restore != null,
             frame = Time.frameCount,
             note = "the key is down from the next frame; it is released after the frames given",
         };
@@ -87,9 +106,9 @@ public static class KeyInput
             }
         }
 
-        public void ReleaseAfter(Keyboard keyboard, int frames) => StartCoroutine(Release(keyboard, frames));
+        public void ReleaseAfter(Keyboard keyboard, int frames, InputSettings.BackgroundBehavior? restore) => StartCoroutine(Release(keyboard, frames, restore));
 
-        private static IEnumerator Release(Keyboard keyboard, int frames)
+        private static IEnumerator Release(Keyboard keyboard, int frames, InputSettings.BackgroundBehavior? restore)
         {
             for (int i = 0; i <= frames; i++)
             {
@@ -99,6 +118,12 @@ public static class KeyInput
             if (keyboard != null && keyboard.added)
             {
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            }
+
+            if (restore != null)
+            {
+                yield return null; // the release is processed first
+                InputSystem.settings.backgroundBehavior = restore.Value;
             }
         }
     }
