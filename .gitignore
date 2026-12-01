@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+
+# IDE and per-user files
+.vs/
+.idea/
+*.user
+*.suo
+
+# Per-machine game path
+Directory.Path.props
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# A game branch's decompiled game code (copyrighted, never committed)
+Decompiled/

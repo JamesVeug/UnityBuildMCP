@@ -1,0 +1,8 @@
+<Project>
+  <!-- The core of the game's control plugin (UNITY_BUILD_MCP main), compiled into a game branch's <Game>_Control project.
+       The game's project supplies Unity's and BepInEx's references and a ControlPlugin class with a static Log in
+       namespace UnityMcp.Control. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Control\**\*.cs" />
+  </ItemGroup>
+</Project>

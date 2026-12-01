@@ -1,0 +1,8 @@
+<Project>
+  <!-- The core of the MCP bridge (UNITY_BUILD_MCP main), compiled into a game branch's <Game>_McpBridge project. The game's
+       project supplies a GameInfo class (ServerName, Instructions, StateFolder, StateEnv) and Tools in namespace
+       UnityMcp.Bridge. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Bridge\**\*.cs" />
+  </ItemGroup>
+</Project>
