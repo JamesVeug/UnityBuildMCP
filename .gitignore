@@ -14,5 +14,8 @@ Directory.Path.props
 # Claude Code local settings
 .claude/settings.local.json
 
-# A game branch's decompiled game code (copyrighted, never committed)
+# Decompiled game code (copyrighted: never commit)
 Decompiled/
+
+# scripts/dev.sh: save backups for repeated runs
+.dev/

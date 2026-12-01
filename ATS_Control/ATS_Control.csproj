@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- In-game half: a BepInEx plugin that serves a localhost HTTP control API from inside Against the Storm.
+         Build:            dotnet build ATS_Control\ATS_Control.csproj
+         Build and deploy: dotnet build ATS_Control\ATS_Control.csproj -p:DeployToGame=true -->
+
+    <PropertyGroup>
+        <TargetFramework>net48</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <AssemblyName>ATS_Control</AssemblyName>
+        <RootNamespace>ATS_Control</RootNamespace>
+        <Description>Debug control server for Against the Storm: drive the game over localhost HTTP</Description>
+        <Version>0.1.0</Version>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <!-- The publicizer's IgnoresAccessChecksToAttribute also exists in MonoMod.Utils; the duplicate is harmless -->
+        <NoWarn>$(NoWarn);CS0436</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.Core" Version="5.*" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.PluginInfoProps" Version="1.*" PrivateAssets="all" />
+        <PackageReference Include="UnityEngine.Modules" Version="2021.3.45" IncludeAssets="compile" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.0">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Reference Include="$(ATSManaged)/Assembly-CSharp.dll" Publicize="true" Private="false" />
+        <Reference Include="$(ATSManaged)/Newtonsoft.Json.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/UnityEngine.UI.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/Unity.TextMeshPro.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/UniTask.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/UniRx.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/AstarPathfindingProject.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/PackageTools.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/Drawing.dll" Private="false" />
+        <Reference Include="$(ATSManaged)/Sirenix.Serialization.dll" Private="false" />
+        <!-- The game's debug console (Quantum Console): its commands are the test aids' entry points -->
+        <Reference Include="$(ATSManaged)/QFSW.QC.dll" Private="false" />
+    </ItemGroup>
+
+    <!-- The mods live in the mod manager's profile, not the game folder -->
+    <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
+        <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll" DestinationFolder="$(ATSProfilePath)\BepInEx\plugins\ATS_Control" />
+        <Message Importance="high" Text="ATS_Control deployed to $(ATSProfilePath)\BepInEx\plugins\ATS_Control" />
+    </Target>
+    <!-- The harness core shared by every game (UNITY_BUILD_MCP main) -->
+    <Import Project="../Core/Control.props" />
+
+</Project>

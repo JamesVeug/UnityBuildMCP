@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ATS_Control/ATS_Control.csproj" />
+  <Project Path="ATS_McpBridge/ATS_McpBridge.csproj" />
+</Solution>

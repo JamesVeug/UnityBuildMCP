@@ -1,0 +1,12 @@
+<Project>
+  <!-- Per-machine paths. Directory.Path.props is git-ignored; create it to override either default:
+       <Project><PropertyGroup><ATSPath>D:\...\Against the Storm</ATSPath><ATSProfilePath>...\profiles\Default</ATSProfilePath></PropertyGroup></Project> -->
+  <Import Project="Directory.Path.props" Condition="Exists('Directory.Path.props')" />
+  <PropertyGroup>
+    <!-- The game folder: the game's assemblies are referenced from it -->
+    <ATSPath Condition="'$(ATSPath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Against the Storm</ATSPath>
+    <!-- The mod manager's profile folder (holds BepInEx): where the plugin is deployed -->
+    <ATSProfilePath Condition="'$(ATSProfilePath)' == ''">$(AppData)\Thunderstore Mod Manager\DataFolder\AgainstTheStorm\profiles\Default</ATSProfilePath>
+    <ATSManaged>$(ATSPath)\Against the Storm_Data\Managed</ATSManaged>
+  </PropertyGroup>
+</Project>
