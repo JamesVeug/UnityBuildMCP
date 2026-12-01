@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace UnityMcp.Bridge;
 
 /// <summary>The MCP tools. Each one is a thin wrapper over an ATS_Control route, plus a few that work on the process and log.</summary>
-public sealed class Tools
+public sealed partial class Tools
 {
     private sealed record Tool(string Name, string Description, JsonObject Schema, Func<JsonObject, Task<JsonObject>> Run);
 
@@ -829,6 +829,9 @@ public sealed class Tools
             new Prop("body", "object", "JSON body (POST), or query values (GET)."),
             instanceProp,
             new Prop("port", "integer", "Or the control server's port (8775 = instance 1, 8776 = instance 2)."));
+
+        // The tools every game's harness has (UNITY_BUILD_MCP main: Core/Bridge/CoreTools.cs)
+        AddCoreTools();
     }
 
     /// <summary>The tools mods register with ATS_Control. Program polls it and tells the client when the set changes.</summary>

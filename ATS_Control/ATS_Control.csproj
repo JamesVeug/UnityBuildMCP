@@ -32,6 +32,8 @@
     <ItemGroup>
         <Reference Include="$(ATSManaged)/Assembly-CSharp.dll" Publicize="true" Private="false" />
         <Reference Include="$(ATSManaged)/Newtonsoft.Json.dll" Private="false" />
+        <!-- The harness core's key input (UNITY_BUILD_MCP: Core/Control/KeyInput.cs) -->
+        <Reference Include="$(ATSManaged)/Unity.InputSystem.dll" Private="false" />
         <Reference Include="$(ATSManaged)/UnityEngine.UI.dll" Private="false" />
         <Reference Include="$(ATSManaged)/Unity.TextMeshPro.dll" Private="false" />
         <Reference Include="$(ATSManaged)/UniTask.dll" Private="false" />
