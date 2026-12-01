@@ -32,6 +32,12 @@ public sealed class Router
     private readonly Dictionary<string, Route> m_Routes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Route> m_PrefixRoutes = new();
 
+    /// <summary>Every game's router starts with the core's own routes (UNITY_BUILD_MCP: key input).</summary>
+    public Router()
+    {
+        KeyInput.Register(this);
+    }
+
     public IEnumerable<Route> Routes => m_Routes.Values.Concat(m_PrefixRoutes).OrderBy(r => r.Path).ThenBy(r => r.Method);
 
     public void Add(string method, string path, string description, Handler handler, bool offMainThread = false)
