@@ -77,9 +77,10 @@ public class ControlPlugin : BaseUnityPlugin
         host.AddComponent<ShopJob>();
         host.AddComponent<DecorateJob>(); // Api.Register reads DecorateJob.Instance lazily
         host.AddComponent<SharedMealJob>();
-        host.AddComponent<ModTools>(); // Api.Register reads ModTools.Instance: other plugins' tools
+        host.AddComponent<ModTools>(); // CoreRoutes.Register reads ModTools.Instance: other plugins' tools
 
         Router router = new Router();
+        CoreRoutes.Register(router, mainThread, PLUGIN_NAME, PLUGIN_VERSION); // the core's routes (UNITY_BUILD_MCP main)
         Api.Register(router, mainThread);
 
         int port = m_Port.Value;

@@ -121,7 +121,7 @@ internal static class HandIns
             offered = cells.Where(c => c.Pickable).Select(Cell).ToList(),
             otherStacks = cells.Count(c => !c.Pickable),
             accepts = ui.m_CostItems?.Select(Grids.ItemName).Distinct().ToList(),
-            confirmButton = ui.m_ConfirmationButton != null ? Api.Label(ui.m_ConfirmationButton) : null,
+            confirmButton = ui.m_ConfirmationButton != null ? UiButtons.Label(ui.m_ConfirmationButton) : null,
         };
     }
 
@@ -347,7 +347,7 @@ internal static class HandIns
         if (wiring.Count > 0)
         {
             button.onClick.Invoke();
-            run.ConfirmedVia = $"pressed '{Api.Label(button)}' ({string.Join(", ", wiring)})";
+            run.ConfirmedVia = $"pressed '{UiButtons.Label(button)}' ({string.Join(", ", wiring)})";
         }
         else
         {
@@ -481,7 +481,7 @@ internal static class HandIns
             if (button != null && Persistent(button.onClick).Any())
             {
                 button.onClick.Invoke();
-                run.ConfirmedVia = $"pressed '{Api.Label(button)}'";
+                run.ConfirmedVia = $"pressed '{UiButtons.Label(button)}'";
             }
             else
             {

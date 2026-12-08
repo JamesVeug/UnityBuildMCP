@@ -20,17 +20,6 @@ internal static class Api
 {
     public static void Register(Router router, MainThread mainThread)
     {
-        router.Add("GET", "/", "List the routes", (_, respond) => respond(HttpResponse.Json(new
-        {
-            plugin = ControlPlugin.PLUGIN_NAME,
-            version = ControlPlugin.PLUGIN_VERSION,
-            routes = router.Routes.Select(r => new { method = r.Method, path = r.Path, description = r.Description }),
-        })), offMainThread: true);
-
-        router.Add("GET", "/health", "Answers from the HTTP thread, even while the game is frozen; 'frame' stops advancing if it is",
-            (_, respond) => respond(HttpResponse.Json(new { ok = true, frame = MainThread.Frame, version = ControlPlugin.PLUGIN_VERSION })),
-            offMainThread: true);
-
         // ---- state ----
         router.Add("GET", "/state", "Game state, front end, player, autopilot and multiplayer status", _ => State.Describe());
         router.Add("GET", "/saves", "Save files, newest first (the first is what Continue loads), with type, file path, whether a manual save is allowed now, and the last load's progress", _ => Saves.List());
@@ -42,24 +31,10 @@ internal static class Api
         router.Add("GET", "/multiplayer", "Multiplayer mod status: the mod's own multiplayer_status tool (/mods/multiplayer/status) when it registers one, " +
                                           "else read by reflection (room, local player, remote hobbits) for builds without it", _ => State.Multiplayer());
 
-        // ---- other mods' tools (ModTools.cs; README 'Extending') ----
-        ModTools modTools = ModTools.Instance;
-        router.Add("GET", "/mods", "Tools other BepInEx plugins registered (RegisterControlTools): each with its MCP name, route, description and input schema; " +
-                                   "plus each mod's registration problems. Answers from the HTTP thread",
-            (_, respond) => respond(HttpResponse.Json(modTools.Describe())), offMainThread: true);
-        router.AddPrefix("POST", ModTools.RoutePrefix, ModTools.RoutePrefix + "{mod}/{tool}", "Call a mod's tool with the JSON body as its arguments (GET /mods lists them)", modTools.Handle);
-        router.AddPrefix("GET", ModTools.RoutePrefix, ModTools.RoutePrefix + "{mod}/{tool}", "Call a read-only mod tool, with query values as its arguments", modTools.Handle);
-
         // ---- front end ----
         router.Add("POST", "/menu/proceed", "Dismiss the 'press any key' screen", _ => Proceed());
         router.Add("POST", "/menu/continue", "Press Continue on the main menu (since the Multiplayer mod's Host Game, 1.12, it loads offline; an older mod hosts a room first)", _ => Continue());
         router.Add("POST", "/menu/load", "Load a save by {name} or {index} (from /saves). Loads directly: the Multiplayer mod does NOT host a room", Load);
-
-        // ---- UI ----
-        router.Add("GET", "/ui/buttons", "Active UI buttons and their labels", _ => Buttons());
-        router.Add("POST", "/ui/click", "Click a button by {text} (its label; exact match first, then substring) or {path}, waiting up to {timeout: 10} s (max 25) " +
-                                        "for it to appear and become clickable (tutorial Next is locked ~2 s per page). {force: true} clicks even if not interactable",
-            (request, respond) => mainThread.Run(ClickWhenReady(request, respond)));
 
         // ---- modals, tutorials ----
         router.Add("GET", "/modal", "What is in the player's way, top-most first: tutorial prompts, confirm prompts, other ModalUI, the sleep confirmation and day summary, " +
@@ -434,15 +409,6 @@ internal static class Api
         router.Add("GET", "/areas/detector-watch", "Repeated entries of a visitor into a trigger area detector it is already inside (the game's 'Multiple detector " +
                                                    "entries attempted'), each with the detector, area, visitor, both sides' colliders and the pair's last events. " +
                                                    "{clear: true} empties the list after answering", AreaWatch.Describe);
-
-        // ---- capture / process ----
-        router.Add("GET", "/screenshot", "The rendered frame as an image. {maxWidth: 1280, format: jpg|png, quality: 75}",
-            (request, respond) => mainThread.Run(Screenshot.Capture(request, respond)));
-        router.Add("POST", "/game/quit", "Quit the game", (_, respond) =>
-        {
-            respond(HttpResponse.Json(new { quitting = true }));
-            mainThread.Run(QuitNextFrame());
-        });
     }
 
     private static object Proceed()
@@ -515,113 +481,6 @@ internal static class Api
     {
         FrontEndMainMenuPage[] pages = Object.FindObjectsOfType<FrontEndMainMenuPage>();
         return pages.Where(p => p.IsMainMenu()).OrderByDescending(p => p.isActiveAndEnabled).FirstOrDefault();
-    }
-
-    // ---- UI ----
-
-    internal static string Label(Button button)
-    {
-        if (button == null)
-        {
-            return "(gone)"; // destroyed: its screen closed (the press closed it, or an answer over the network did)
-        }
-
-        TMP_Text tmp = button.GetComponentInChildren<TMP_Text>();
-        if (tmp != null && !string.IsNullOrWhiteSpace(tmp.text))
-        {
-            return tmp.text.Trim();
-        }
-
-        Text text = button.GetComponentInChildren<Text>();
-        return text != null ? text.text.Trim() : "";
-    }
-
-    internal static object Buttons()
-    {
-        return Object.FindObjectsOfType<Button>()
-            .Where(b => b.isActiveAndEnabled)
-            .Select(b => new { label = Label(b), interactable = b.IsInteractable(), path = Json.Path(b.transform) })
-            .OrderBy(b => b.path)
-            .ToList();
-    }
-
-    /// <summary>The one active button the request names, or null with the reason. Several matches is final: waiting will not help.</summary>
-    private static Button FindButton(HttpRequest request, out string problem, out bool final)
-    {
-        Button[] buttons = Object.FindObjectsOfType<Button>().Where(b => b.isActiveAndEnabled).ToArray();
-        Button[] matches;
-        string path = request.Str("path");
-        if (path != null)
-        {
-            matches = buttons.Where(b => Json.Path(b.transform) == path).ToArray();
-        }
-        else
-        {
-            string text = request.Str("text") ?? throw new ApiException(400, "give {text} or {path}");
-            matches = buttons.Where(b => string.Equals(Label(b), text, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (matches.Length == 0)
-            {
-                matches = buttons.Where(b => Label(b).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
-            }
-        }
-
-        final = matches.Length > 1;
-        problem = matches.Length == 0 ? "no active button matches; see /ui/buttons" :
-            matches.Length > 1 ? "several buttons match: " + string.Join(", ", matches.Select(b => $"'{Label(b)}' at {Json.Path(b.transform)}")) + ". Use {path}" : null;
-        return matches.Length == 1 ? matches[0] : null;
-    }
-
-    /// <summary>Clicks the named button as soon as it exists and is interactable, checking every frame up to the timeout.</summary>
-    private static IEnumerator ClickWhenReady(HttpRequest request, Action<HttpResponse> respond)
-    {
-        bool force = request.Bool("force", false);
-        float timeout = Mathf.Clamp(request.Float("timeout", 10f), 0f, 25f);
-        float start = Time.realtimeSinceStartup;
-
-        while (true)
-        {
-            Button button = null;
-            string problem = null;
-            bool final = false;
-            HttpResponse answer = null;
-            try
-            {
-                button = FindButton(request, out problem, out final);
-                if (button != null && !button.IsInteractable() && !force)
-                {
-                    problem = $"'{Label(button)}' is not interactable (locked for a moment, or the menu is still animating in)";
-                }
-                else if (button != null)
-                {
-                    string label = Label(button);
-                    string path = Json.Path(button.transform);
-                    button.onClick.Invoke();
-                    answer = HttpResponse.Json(new { clicked = label, path, waited = Json.R(Time.realtimeSinceStartup - start) });
-                }
-            }
-            catch (ApiException e)
-            {
-                answer = HttpResponse.Error(e.Status, e.Message);
-            }
-            catch (Exception e)
-            {
-                ControlPlugin.Log.LogError(e);
-                answer = HttpResponse.Error(500, e.Message);
-            }
-
-            if (answer == null && (final || Time.realtimeSinceStartup - start >= timeout))
-            {
-                answer = HttpResponse.Error(button == null && !final ? 404 : 409, problem + (final ? "" : $" (waited {timeout:0.#} s)"));
-            }
-
-            if (answer != null)
-            {
-                respond(answer);
-                yield break;
-            }
-
-            yield return null;
-        }
     }
 
     // ---- player ----
@@ -718,12 +577,6 @@ internal static class Api
         }
 
         return new { position = Json.V(hit.position), distance = Json.R(hit.distance) };
-    }
-
-    private static IEnumerator QuitNextFrame()
-    {
-        yield return null;
-        Application.Quit();
     }
 
     /// <summary>POST /debug/shared-meal: test aids for shared meals.</summary>

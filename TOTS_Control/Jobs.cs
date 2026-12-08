@@ -258,7 +258,7 @@ internal abstract class JobBase : MonoBehaviour
 
             if (top != null && top.Primary != null && Modals.Clickable(top.Primary))
             {
-                Step($"pressed '{Api.Label(top.Primary)}' on {what}");
+                Step($"pressed '{UiButtons.Label(top.Primary)}' on {what}");
                 top.Primary.onClick.Invoke();
             }
             else if (top != null && top.Primary == null && top.Press != null && (top.PressReady == null || top.PressReady()))

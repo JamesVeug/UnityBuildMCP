@@ -990,7 +990,7 @@ internal sealed class SleepJob : MonoBehaviour
                 if (ready && (summaryPressedAt < 0f || Time.realtimeSinceStartup - summaryPressedAt > 3f))
                 {
                     summary ??= Texts(page.transform, 30);
-                    Log($"day summary: pressing '{Api.Label(button)}'" + (summaryPressedAt >= 0f ? " again" : "") + $" ({summary?.Replace("\n", " | ")})");
+                    Log($"day summary: pressing '{UiButtons.Label(button)}'" + (summaryPressedAt >= 0f ? " again" : "") + $" ({summary?.Replace("\n", " | ")})");
                     button.onClick.Invoke();
                     summaryPressedAt = Time.realtimeSinceStartup;
                 }

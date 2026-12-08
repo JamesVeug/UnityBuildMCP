@@ -769,7 +769,7 @@ internal sealed class StorySkipJob : MonoBehaviour
         {
             top.Primary.onClick.Invoke();
             m_Pressed++;
-            Log($"pressed '{Api.Label(top.Primary)}' on {top.Kind}" + (top.Title != null ? $" '{top.Title}'" : ""));
+            Log($"pressed '{UiButtons.Label(top.Primary)}' on {top.Kind}" + (top.Title != null ? $" '{top.Title}'" : ""));
         }
 
         return true;

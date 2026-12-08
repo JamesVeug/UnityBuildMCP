@@ -64,7 +64,7 @@ internal static class State
             pressAnyKeyBusy = yapmTotsInitialFlow.IsBusy(),
             mainMenu = page != null,
             hasSave = page != null && Safe(page.HasSaveGame),
-            buttons = Safe(Api.Buttons),
+            buttons = Safe(() => UiButtons.List()),
         };
     }
 

@@ -623,7 +623,7 @@ internal sealed class FishJob : MonoBehaviour
                 if (top != null && top.Primary != null && Modals.Clickable(top.Primary))
                 {
                     top.Primary.onClick.Invoke();
-                    Log($"pressed '{Api.Label(top.Primary)}' on {what}");
+                    Log($"pressed '{UiButtons.Label(top.Primary)}' on {what}");
                 }
                 else if (top != null && top.Primary == null && top.Press != null && (top.PressReady == null || top.PressReady()))
                 {
@@ -1554,7 +1554,7 @@ internal sealed class FishJob : MonoBehaviour
             }
 
             UnityEngine.UI.Button button = keep ? card.m_KeepButton : card.m_ReleaseButton;
-            Log($"catch card: pressing '{Api.Label(button)}'");
+            Log($"catch card: pressing '{UiButtons.Label(button)}'");
             button.onClick.Invoke();
         }
         else if (c.m_FishingState is States.CaughtFish or States.CaughtItem)

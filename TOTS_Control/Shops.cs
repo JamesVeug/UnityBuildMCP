@@ -150,7 +150,7 @@ internal static class Shops
                     max = modal.m_MaxValue,
                     each = modal.m_ItemValue,
                     total = modal.m_ItemValue * modal.m_CurrentQuantitySelected,
-                    buttons = modal.GetComponentsInChildren<Button>(false).Select(b => new { label = Api.Label(b), calls = Calls(b) }).ToList(),
+                    buttons = modal.GetComponentsInChildren<Button>(false).Select(b => new { label = UiButtons.Label(b), calls = Calls(b) }).ToList(),
                 },
                 backpack = buying ? null : Forageables.Backpack(),
             };
@@ -396,7 +396,7 @@ internal static class Shops
         if (confirm != null && confirm.interactable)
         {
             confirm.onClick.Invoke();
-            steps.Add($"pressed '{Api.Label(confirm)}' (onClick → OnConfirmTransaction)");
+            steps.Add($"pressed '{UiButtons.Label(confirm)}' (onClick → OnConfirmTransaction)");
         }
         else
         {

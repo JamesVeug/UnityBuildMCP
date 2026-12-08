@@ -652,7 +652,7 @@ internal sealed class CookJob : MonoBehaviour
 
         if (top.Primary != null && Modals.Clickable(top.Primary))
         {
-            string label = Api.Label(top.Primary);
+            string label = UiButtons.Label(top.Primary);
             top.Primary.onClick.Invoke();
             s_NextModalPress = Time.realtimeSinceStartup + 0.3f;
             return $"pressed '{label}' on {top.Kind}" + (top.Title != null ? $" '{top.Title}'" : "");

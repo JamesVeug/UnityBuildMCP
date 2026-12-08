@@ -91,16 +91,6 @@ public sealed partial class Tools
             new Prop("name", "string", "Save name."),
             new Prop("index", "integer", "Save index."));
 
-        // ---- UI ----
-        Add("ui_list_buttons", "Active UI buttons with their labels, interactable flags and hierarchy paths.", _ => Get("/ui/buttons"));
-        Add("ui_click", "Click a UI button by its label (exact match first, then substring) or by hierarchy path. Waits (default 10 s) for the button to " +
-                        "appear and become clickable, e.g. a tutorial's Next, which is locked for about 2 s on each page.",
-            args => Post("/ui/click", Pick(args, "text", "path", "force", "timeout")),
-            new Prop("text", "string", "The button's label, e.g. 'Multiplayer'."),
-            new Prop("path", "string", "The button's hierarchy path from ui_list_buttons, when labels are ambiguous."),
-            new Prop("timeout", "number", "Seconds to wait for it to be clickable (default 10, max 25; 0 = fail at once)."),
-            new Prop("force", "boolean", "Click even if the button is not interactable."));
-
         // ---- modals, tutorials ----
         Add("modal_status", "What is in the player's way, top-most first: tutorial slideshows and prompts (title, text, page), confirm prompts, " +
                             "other modals, the sleep confirmation and day summary, reward and gift sequences (with the items offered). Each has its " +
@@ -1066,10 +1056,6 @@ public sealed partial class Tools
             new Prop("full", "boolean", "Also return each copy's whole areas section (with the decision log) and its world-scene list."));
 
         // ---- capture / escape hatch ----
-        Add("screenshot", "Capture the game's rendered frame and return it as an image. Also saved to a file whose path is returned.", Screenshot,
-            new Prop("maxWidth", "integer", "Downscale to this width (default 1280)."),
-            new Prop("format", "string", "jpg (default) or png.", false, ["jpg", "png"]),
-            new Prop("quality", "integer", "JPEG quality 1-100 (default 75)."));
 
         Add("game_api", "Call any TOTS_Control route directly (GET / lists them), on the selected instance or the one given. For things the other tools do not " +
                         "cover, e.g. POST /mods/multiplayer/status on instance 2 without switching.", Raw,

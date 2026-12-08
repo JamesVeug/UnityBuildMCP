@@ -875,7 +875,7 @@ internal static class ItemChoices
 
             button.onClick.Invoke();
             confirmed = true;
-            steps.Add($"pressed {Api.Label(button)}");
+            steps.Add($"pressed {UiButtons.Label(button)}");
             yield return null;
             yield return null;
         }

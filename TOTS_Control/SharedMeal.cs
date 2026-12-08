@@ -545,7 +545,7 @@ internal sealed class SharedMealJob : DecorateJobBase
                 throw new ApiException(409, "the shared-meal planner did not open after its button");
             }
 
-            Step($"opened the shared-meal planner (the desk's '{Short(Api.Label(planner))}' button)");
+            Step($"opened the shared-meal planner (the desk's '{Short(UiButtons.Label(planner))}' button)");
             yield return Wait(0.5f);
         }
 
@@ -685,7 +685,7 @@ internal sealed class SharedMealJob : DecorateJobBase
         }
 
         yield return Press(confirm.m_ConfirmButton, "the letter's Send Invites");
-        Step($"pressed '{Short(Api.Label(confirm.m_ConfirmButton))}' on the letter");
+        Step($"pressed '{Short(UiButtons.Label(confirm.m_ConfirmButton))}' on the letter");
         yield return WaitFor(() => m.SharedMealQueued, 8f);
         if (!m_WaitOk)
         {
@@ -799,7 +799,7 @@ internal sealed class SharedMealJob : DecorateJobBase
             }
         }
 
-        Step($"pressed '{Short(Api.Label(confirm))}': the fade to the meal");
+        Step($"pressed '{Short(UiButtons.Label(confirm))}': the fade to the meal");
         yield return WaitFor(() => SharedMeals.InMeal() && Decorate.Awake() && m.Controller != null && m.Controller.ParticipantCount > 0, 30f);
         if (!m_WaitOk)
         {
@@ -1032,7 +1032,7 @@ internal sealed class SharedMealJob : DecorateJobBase
             {
                 Button cont = results.m_ContinueButton;
                 yield return Press(cont, "the results' Continue");
-                Step($"pressed '{Short(Api.Label(cont))}' on the results");
+                Step($"pressed '{Short(UiButtons.Label(cont))}' on the results");
             }
 
             yield return WaitFor(() => !SharedMeals.InMeal(), 8f);

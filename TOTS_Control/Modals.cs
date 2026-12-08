@@ -390,11 +390,11 @@ internal static class Modals
         waiting = b.Waiting,
         // What modal_advance does with it
         next = b.Choice ? "needs a decision" :
-            b.Primary != null && (b.Waiting == null || Clickable(b.Primary)) ? $"press '{Api.Label(b.Primary)}'" :
+            b.Primary != null && (b.Waiting == null || Clickable(b.Primary)) ? $"press '{UiButtons.Label(b.Primary)}'" :
             b.Press != null ? $"perform {b.PressLabel}" : "wait",
         buttons = b.Buttons.Select(button => new
         {
-            label = Api.Label(button),
+            label = UiButtons.Label(button),
             clickable = Clickable(button),
             selected = Selected(button),
             primary = button == b.Primary,
@@ -655,7 +655,7 @@ internal static class Modals
         {
             if (now >= run.NextClick && Clickable(run.PendingConfirm))
             {
-                string label = Api.Label(run.PendingConfirm);
+                string label = UiButtons.Label(run.PendingConfirm);
                 run.PendingConfirm.onClick.Invoke();
                 run.PendingConfirm = null;
                 run.Steps.Add($"pressed '{label}' on {top.Kind}");
@@ -696,7 +696,7 @@ internal static class Modals
         }
         else if (Clickable(top.Primary) && now >= run.NextClick)
         {
-            string label = Api.Label(top.Primary);
+            string label = UiButtons.Label(top.Primary);
             top.Primary.onClick.Invoke();
             run.Steps.Add($"pressed '{label}' on {top.Kind}" + (top.Title != null ? $" '{top.Title}'" : "") + (top.Page != null ? $" (page {top.Page})" : ""));
             run.NextClick = now + 0.3f; // let the page change before looking again
@@ -727,26 +727,26 @@ internal static class Modals
             return $"answered {choose} on {blocker.Kind}";
         }
 
-        List<Button> matches = blocker.Buttons.Where(b => string.Equals(Api.Label(b), choose, StringComparison.OrdinalIgnoreCase)).ToList();
+        List<Button> matches = blocker.Buttons.Where(b => string.Equals(UiButtons.Label(b), choose, StringComparison.OrdinalIgnoreCase)).ToList();
         if (matches.Count == 0)
         {
-            matches = blocker.Buttons.Where(b => Api.Label(b).IndexOf(choose, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            matches = blocker.Buttons.Where(b => UiButtons.Label(b).IndexOf(choose, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
         }
 
         if (matches.Count != 1)
         {
             throw new InvalidOperationException($"'{choose}' matches {matches.Count} buttons on {blocker.Kind}: " +
-                                                string.Join(", ", blocker.Buttons.Select(b => $"'{Api.Label(b)}'")) +
+                                                string.Join(", ", blocker.Buttons.Select(b => $"'{UiButtons.Label(b)}'")) +
                                                 (blocker.Answers != null ? "; answers: " + string.Join(", ", blocker.Answers.Keys) : ""));
         }
 
         if (!Clickable(matches[0]))
         {
-            throw new InvalidOperationException($"'{Api.Label(matches[0])}' is not clickable");
+            throw new InvalidOperationException($"'{UiButtons.Label(matches[0])}' is not clickable");
         }
 
         matches[0].onClick.Invoke();
-        return $"pressed '{Api.Label(matches[0])}' on {blocker.Kind} (chosen)";
+        return $"pressed '{UiButtons.Label(matches[0])}' on {blocker.Kind} (chosen)";
     }
 
     private static object Finish(AdvanceRun run, bool done, string stoppedBecause, Blocker top) => new
