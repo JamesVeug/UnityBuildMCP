@@ -5,7 +5,7 @@ Test harness for *Against the Storm* and its multiplayer mod. See `README.md` fo
 
 ## The shared core (UNITY_BUILD_MCP)
 
-This is the `ats` branch of `UNITY_BUILD_MCP` (was `ATS_MCP`, now kept read-only). The parts every game's harness shares live
+This is the `against_the_storm` branch of `UNITY_BUILD_MCP` (was `ATS_MCP`, now kept read-only). The parts every game's harness shares live
 in `Core/` and come from the `main` branch: the plugin's HTTP server, router, main-thread queue, JSON, screenshots and other
 mods' tools (`Core/Control/`), and the bridge's MCP loop, mod tools and BepInEx config edits (`Core/Bridge/`); the projects
 take them in through `Core/Control.props` and `Core/Bridge.props`. Plugin and bridge code is in the namespaces
