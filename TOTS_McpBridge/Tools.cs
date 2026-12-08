@@ -2573,7 +2573,4 @@ public sealed partial class Tools
             ["note"] = "Buffer versions per area come with G-12 (area state transfer); world_streaming has each copy's buffers.",
         };
     }
-
-    // ---- helpers ----
-
 }

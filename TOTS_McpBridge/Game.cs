@@ -31,9 +31,7 @@ public sealed partial class Game
     /// <summary>Instance 1: GamePath\BepInEx. Instance n: GamePath\BepInEx_Pn.</summary>
     public string BepInExRoot(int instance) => Path.Combine(GamePath, instance == 1 ? "BepInEx" : $"BepInEx_P{instance}");
 
-    // ---- HTTP ----
-
-    // ---- processes ----
+    // ---- launching ----
 
     /// <summary>
     /// Starts an instance. Instance 1 with no other copy running and no arguments starts the usual way (the DRM stub hands
@@ -219,9 +217,4 @@ public sealed partial class Game
 
         return [];
     }
-
-    // ---- log ----
-
-    // ---- command lines (Windows) ----
-
 }
