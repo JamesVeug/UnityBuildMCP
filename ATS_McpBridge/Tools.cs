@@ -1178,7 +1178,4 @@ public sealed partial class Tools
         JsonObject result = new() { ["reached"] = ok, ["until"] = until, ["state"] = last?.DeepClone() };
         return ok ? Json(result) : Error("Timed out waiting for " + until + ". " + result.ToJsonString());
     }
-
-    // ---- helpers ----
-
 }

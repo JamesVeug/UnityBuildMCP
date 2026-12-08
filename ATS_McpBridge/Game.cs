@@ -38,9 +38,7 @@ public sealed partial class Game
     /// <summary>Instance 1: ProfilePath\BepInEx. Instance n: ProfilePath\BepInEx_Pn.</summary>
     public string BepInExRoot(int instance) => Path.Combine(ProfilePath, instance == 1 ? "BepInEx" : $"BepInEx_P{instance}");
 
-    // ---- HTTP ----
-
-    // ---- processes ----
+    // ---- launching ----
 
     /// <summary>
     /// Starts an instance as the mod manager does: the game's exe with Doorstop pointed at the instance's BepInEx root
@@ -281,9 +279,4 @@ public sealed partial class Game
             File.Delete(file);
         }
     }
-
-    // ---- log ----
-
-    // ---- command lines (Windows) ----
-
 }
