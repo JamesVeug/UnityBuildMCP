@@ -39,13 +39,13 @@ public sealed partial class Tools
                          "that object and `depth` levels of its children. Each object has its path, active flags, child count and position.",
             args => Get("/hierarchy", Pick(args, "path", "depth", "components", "inactive")),
             new Prop("path", "string", "An object's path, as hierarchy, hierarchy_find and ui_list_buttons give it (\"Root/Child\")."),
-            new Prop("depth", "integer", "Levels of children (default 1, max 6)."),
+            new Prop("depth", "integer", "Levels below the scene or the object (default 1: a scene's roots, an object's children; max 6)."),
             new Prop("components", "boolean", "List each object's component types."),
             new Prop("inactive", "boolean", "Include inactive objects (default true)."));
         Add("hierarchy_find", "Find objects in the loaded scenes by name and/or by a component type, with their paths, scenes, positions and components.",
             args => Get("/hierarchy/find", Pick(args, "name", "component", "inactive", "limit")),
             new Prop("name", "string", "Part of the object's name."),
-            new Prop("component", "string", "Part of a component's type name, e.g. Camera or Button."),
+            new Prop("component", "string", "A component's type name, e.g. Camera or Button: an exact match first, else any type whose name contains it."),
             new Prop("inactive", "boolean", "Include inactive objects (default false)."),
             new Prop("limit", "integer", "How many to return (default 50, max 500)."));
 
