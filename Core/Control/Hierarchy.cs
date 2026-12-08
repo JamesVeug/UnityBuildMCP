@@ -65,14 +65,28 @@ internal static class Hierarchy
         IEnumerable<Transform> candidates = inactive
             ? Resources.FindObjectsOfTypeAll<Transform>().Where(t => loaded.Contains(t.gameObject.scene))
             : Object.FindObjectsOfType<Transform>();
-        List<Transform> found = candidates
+        List<Transform> named = candidates
             .Where(t => name == null || t.name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0)
-            .Where(t => component == null || t.GetComponents<Component>().Any(c => c != null && c.GetType().Name.IndexOf(component, StringComparison.OrdinalIgnoreCase) >= 0))
             .ToList();
+
+        // A component type named exactly so wins (Camera, not every CameraObstacleCollider); a part of a name only when none is
+        string componentMatch = null;
+        List<Transform> found = named;
+        if (component != null)
+        {
+            found = named.Where(t => HasComponent(t, n => string.Equals(n, component, StringComparison.OrdinalIgnoreCase))).ToList();
+            componentMatch = "exact";
+            if (found.Count == 0)
+            {
+                found = named.Where(t => HasComponent(t, n => n.IndexOf(component, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+                componentMatch = "part of a type name";
+            }
+        }
 
         return new
         {
             total = found.Count,
+            componentMatch,
             objects = found
                 .Select(t => new { t, path = Json.Path(t) })
                 .OrderBy(x => x.path, StringComparer.Ordinal)
@@ -122,6 +136,9 @@ internal static class Hierarchy
             children,
         });
     }
+
+    private static bool HasComponent(Transform t, Func<string, bool> typeName) =>
+        t.GetComponents<Component>().Any(c => c != null && typeName(c.GetType().Name));
 
     private static List<string> ComponentNames(Transform t) =>
         t.GetComponents<Component>().Select(c => c == null ? "(missing script)" : c.GetType().Name).ToList();
