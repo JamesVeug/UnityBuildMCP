@@ -3,13 +3,15 @@
 One test harness for Unity games' BepInEx mods, shared by every game: a BepInEx plugin that serves the running game over
 localhost HTTP (the *control plugin*) and an MCP server that turns its routes into tools for an AI agent (the *bridge*).
 
+Repository: https://github.com/JamesVeug/UnityBuildMCP
+
 ## Branches
 
 - **`main`: the core, no game in it.** `Core/Control/` (the plugin's HTTP server and router, main-thread dispatch, JSON,
   screenshots, other mods' tools found by `RegisterControlTools`, key input: `POST /input/key`) and `Core/Bridge/` (the MCP server loop, other
   mods' tools as MCP tools, BepInEx config edits, the core's tools: `key_press`). `Core/Control.props` and `Core/Bridge.props` add them to a
   game's projects.
-- **One branch per game**: `tots` (Tales of the Shire, was `TOTS_MCP`), `ats` (Against the Storm, was `ATS_MCP`). Each holds
+- **One branch per game, named by the game's full name**: `tales_of_the_shire` (Tales of the Shire, was `TOTS_MCP`), `against_the_storm` (Against the Storm, was `ATS_MCP`). Each holds
   the game's own tools on top of the core: `<Game>_Control/` and `<Game>_McpBridge/` (the same assembly names, plugin GUIDs and
   ports as before, so mods' tools and scripts keep working), the game's solution and `Directory.Build.props`, and its
   git-ignored `Decompiled/`.
@@ -22,8 +24,8 @@ on a game branch is moved to `main` first, then merged out.
 One checkout per branch, as git worktrees beside this one:
 
 ```
-git worktree add ..\UNITY_BUILD_MCP-tots tots
-git worktree add ..\UNITY_BUILD_MCP-ats ats
+git worktree add ..\UNITY_BUILD_MCP-tots tales_of_the_shire
+git worktree add ..\UNITY_BUILD_MCP-ats against_the_storm
 ```
 
 Each builds and runs on its own (see its branch's README and CLAUDE.md).
