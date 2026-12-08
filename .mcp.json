@@ -2,7 +2,7 @@
   "mcpServers": {
     "ats": {
       "command": "dotnet",
-      "args": ["C:\\GitProjects\\UNITY_BUILD_MCP-ats\\ATS_McpBridge\\bin\\Release\\net9.0\\ATS_McpBridge.dll"]
+      "args": ["C:\\GitProjects\\UNITY_BUILD_MCP-against_the_storm\\ATS_McpBridge\\bin\\Release\\net9.0\\ATS_McpBridge.dll"]
     }
   }
 }
