@@ -24,8 +24,8 @@ on a game branch is moved to `main` first, then merged out.
 One checkout per branch, as git worktrees beside this one:
 
 ```
-git worktree add ..\UNITY_BUILD_MCP-tots tales_of_the_shire
-git worktree add ..\UNITY_BUILD_MCP-ats against_the_storm
+git worktree add ..\UNITY_BUILD_MCP-tales_of_the_shire tales_of_the_shire
+git worktree add ..\UNITY_BUILD_MCP-against_the_storm against_the_storm
 ```
 
 Each builds and runs on its own (see its branch's README and CLAUDE.md).
