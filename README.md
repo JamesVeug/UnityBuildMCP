@@ -1,44 +1,273 @@
-# UNITY_BUILD_MCP
+# UnityBuildMCP
 
-One test harness for Unity games' BepInEx mods, shared by every game: a BepInEx plugin that serves the running game over
-localhost HTTP (the *control plugin*) and an MCP server that turns its routes into tools for an AI agent (the *bridge*).
+One test harness for Unity games' BepInEx mods, shared by every game. It has two parts. A BepInEx plugin serves the running
+game over localhost HTTP (the *control plugin*). An MCP server turns those routes into tools for an AI agent such as Claude
+Code (the *bridge*). With both in place, an agent can launch a game, play it, check a mod's behaviour and report back, with
+nobody at the keyboard.
 
 Repository: https://github.com/JamesVeug/UnityBuildMCP
 
+## What an AI agent can do with it
+
+The core on `main` gives every game the plumbing. Each game's branch adds tools that know that game. These are things agents
+have done through the existing branches:
+
+**Any game, from the core**
+- Press keys as a player would, through Unity's Input System, so a mod's hotkey or a bound action reacts.
+- Take screenshots of the rendered frame and read them back.
+- Use tools that other mods register, with no reference from the mod to the harness.
+- Change BepInEx config entries for a test, then put the original values back, even from a later bridge process.
+
+**Against the Storm** (`against_the_storm`)
+- Launch the game with a mod manager's profile, get from the menu to the world map, and embark on a settlement.
+- Build: place buildings and roads, assign workers, set recipes, mark trees, open glades.
+- Make the game's choices: orders, cornerstones, newcomers, the trader, the hearth, payments.
+- Run game time until an event, such as a new order or a season change, and stop there.
+- Play the tutorial by tools alone, and record a settlement's score.
+
+**Tales of the Shire** (`tales_of_the_shire`)
+- Launch, get past the title screen, load a save, and walk the hobbit somewhere.
+- Wait out or skip cutscenes, read the mail, and plant, water and harvest the garden.
+- Buy and sell in shops, decorate the home, and hold shared meals.
+- Set up a test with the game's debug tools: items, money, unlocks, time and story.
+
+**Testing a multiplayer mod.** Both game branches can run two copies of the game at once on different ports. An agent drives
+both copies and checks that what one player does reaches the other.
+
+A typical request to an agent looks like this:
+
+```
+Start the game, continue my save, build a woodcutter next to the hearth,
+run time until the next order arrives, and take a screenshot.
+```
+
 ## Branches
 
-- **`main`: the core, no game in it.** `Core/Control/` (the plugin's HTTP server and router, main-thread dispatch, JSON,
-  screenshots, other mods' tools found by `RegisterControlTools`, key input: `POST /input/key`) and `Core/Bridge/` (the MCP server loop, other
-  mods' tools as MCP tools, BepInEx config edits, the core's tools: `key_press`). `Core/Control.props` and `Core/Bridge.props` add them to a
-  game's projects.
-- **One branch per game, named by the game's full name**: `tales_of_the_shire` (Tales of the Shire, was `TOTS_MCP`), `against_the_storm` (Against the Storm, was `ATS_MCP`). Each holds
-  the game's own tools on top of the core: `<Game>_Control/` and `<Game>_McpBridge/` (the same assembly names, plugin GUIDs and
-  ports as before, so mods' tools and scripts keep working), the game's solution and `Directory.Build.props`, and its
-  git-ignored `Decompiled/`.
+- **`main` is the core, with no game in it.** `Core/Control/` holds the plugin's HTTP server and router, main-thread
+  dispatch, JSON helpers, screenshots, other mods' tools and key input. `Core/Bridge/` holds the MCP server loop, other mods'
+  tools as MCP tools, BepInEx config edits and the core's tools. `Core/Control.props` and `Core/Bridge.props` add them to a
+  game's projects. `main` does not build on its own.
+- **Each game has its own branch, named by the game's full name.** `tales_of_the_shire` (was `TOTS_MCP`) and
+  `against_the_storm` (was `ATS_MCP`). Each holds the game's own tools on top of the core: `<Game>_Control/`,
+  `<Game>_McpBridge/`, the game's solution and `Directory.Build.props`, and a git-ignored `Decompiled/` folder.
 
-A core change is made on `main` and merged into every game branch. A game branch never merges into `main`: a core fix found
-on a game branch is moved to `main` first, then merged out.
+A core change is made on `main` and merged into every game branch. A game branch never merges into `main`. A core fix found on
+a game branch is moved to `main` first, then merged out.
 
-## Both games at once
+## Use a game that already has a branch
 
-One checkout per branch, as git worktrees beside this one:
+1. Install the game, BepInEx 5 for it, and the [.NET 9 SDK](https://dotnet.microsoft.com/download).
+2. Clone the repository and check out the game's branch:
+
+   ```
+   git clone https://github.com/JamesVeug/UnityBuildMCP.git
+   cd UnityBuildMCP
+   git checkout against_the_storm
+   ```
+
+3. Follow that branch's README. It covers the game's paths, the build and deploy command, and how to register the bridge with
+   Claude Code.
+
+To work on both games at once, use one checkout per branch, as git worktrees beside this one:
 
 ```
 git worktree add ..\UNITY_BUILD_MCP-tales_of_the_shire tales_of_the_shire
 git worktree add ..\UNITY_BUILD_MCP-against_the_storm against_the_storm
 ```
 
-Each builds and runs on its own (see its branch's README and CLAUDE.md).
+## Add a new game: basic Unity integration
+
+### What the game needs
+
+- **A Mono build of Unity.** The plugin targets .NET Framework 4.8 under BepInEx 5. IL2CPP games are not supported.
+- **BepInEx 5** installed for the game, in its folder or a mod manager's profile.
+- **Unity's Input System** (`Unity.InputSystem.dll` in the game's `Managed` folder). The core's key input uses it.
+- **Newtonsoft.Json** (`Newtonsoft.Json.dll` in the game's `Managed` folder). The plugin's JSON uses it. If the game lacks
+  it, ship it beside the plugin.
+- **The .NET 9 SDK** to build. The bridge runs on .NET 9.
+
+### Steps
+
+1. **Fork the repository and branch from `main`.** Name the branch after the game in lower case with underscores, such as
+   `hollow_knight`.
+
+   ```
+   git checkout main
+   git checkout -b my_game
+   ```
+
+2. **Copy the project skeleton from `against_the_storm`.** Take `Directory.Build.props`, `NuGet.Config` (it adds the BepInEx
+   package feed), the solution file, and the two project files. Rename `ATS` to your game's short name and point the paths at your game. Keep the `<Import>` of
+   `../Core/Control.props` in the plugin project and of `../Core/Bridge.props` in the bridge project. Put machine-specific
+   paths in a git-ignored `Directory.Path.props`.
+
+3. **Write the plugin class.** The core expects `UnityMcp.Control.ControlPlugin` with a static `Log`. This is enough for a
+   first working server:
+
+   ```csharp
+   using System.Linq;
+   using BepInEx;
+   using BepInEx.Logging;
+   using UnityEngine;
+
+   namespace UnityMcp.Control;
+
+   [BepInPlugin("MyGame.Control", "MyGame_Control", "0.1.0")]
+   public class ControlPlugin : BaseUnityPlugin
+   {
+       internal static ManualLogSource Log;
+       private HttpServer m_Server;
+
+       private void Awake()
+       {
+           Log = Logger;
+           Application.runInBackground = true; // keep running while the agent's window has focus
+
+           // An object of our own: some games destroy BepInEx's manager object
+           GameObject host = new GameObject("MyGame_Control") { hideFlags = HideFlags.HideAndDontSave };
+           DontDestroyOnLoad(host);
+           MainThread mainThread = host.AddComponent<MainThread>();
+           ModTools modTools = host.AddComponent<ModTools>();
+
+           Router router = new Router(); // already serves the core's POST /input/key
+           router.Add("GET", "/", "List the routes", (_, respond) => respond(HttpResponse.Json(new
+           {
+               routes = router.Routes.Select(r => new { method = r.Method, path = r.Path, description = r.Description }),
+           })), offMainThread: true);
+           router.Add("GET", "/mods", "Tools other plugins registered",
+               (_, respond) => respond(HttpResponse.Json(modTools.Describe())), offMainThread: true);
+           router.AddPrefix("POST", ModTools.RoutePrefix, ModTools.RoutePrefix + "{mod}/{tool}", "Call a mod's tool", modTools.Handle);
+           router.AddPrefix("GET", ModTools.RoutePrefix, ModTools.RoutePrefix + "{mod}/{tool}", "Call a read-only mod tool", modTools.Handle);
+           router.Add("GET", "/screenshot", "The rendered frame as an image",
+               (request, respond) => mainThread.Run(Screenshot.Capture(request, respond)));
+
+           m_Server = new HttpServer(router, mainThread);
+           int port = m_Server.Start(8785, 10); // the first free port of ten
+           Log.LogInfo(port > 0 ? $"Control server on http://127.0.0.1:{port}/" : "Control server found no free port");
+       }
+
+       private void OnApplicationQuit() => m_Server?.Stop();
+   }
+   ```
+
+   Pick a first port no other game's branch uses. Against the Storm uses 8775 and Tales of the Shire uses 8765.
+
+4. **Write the bridge.** The core expects three types in `UnityMcp.Bridge`:
+   - `GameInfo` gives the MCP server's name, its instructions to the agent, and where config changes are kept.
+   - `Game` launches and finds the game's process and sends HTTP calls to the plugin. The core uses `IsRunning`, `Call` and
+     `Reply`.
+   - `Tools` is a partial class with `Add`, `Prop`, `Get`, `Post`, `Pick`, `List`, `Call` and `Mods`. Its constructor ends
+     with `AddCoreTools()`.
+
+   The quickest start is to copy these three files from `against_the_storm`. Rewrite `GameInfo`. Change `Game`'s process name,
+   paths and port. In `Tools`, keep the plumbing at the bottom of the file and delete the game's own tools.
+
+5. **Build, deploy and check the server.** Build the plugin, copy `MyGame_Control.dll` into `BepInEx\plugins\MyGame_Control\`,
+   and start the game. The BepInEx log should show the server's address. Then ask it for its routes:
+
+   ```
+   curl http://127.0.0.1:8785/
+   ```
+
+6. **Register the bridge with Claude Code** and ask the agent for a screenshot:
+
+   ```
+   claude mcp add mygame -- dotnet C:\path\to\MyGame_McpBridge\bin\Release\net9.0\MyGame_McpBridge.dll
+   ```
+
+## Add your own hooks
+
+A hook is a route in the plugin that reads or acts on the game, plus a tool in the bridge that calls it.
+
+**1. A route in the plugin.** Handlers run on Unity's main thread, so they may touch game objects. Throw `ApiException` for an
+expected failure, and the agent receives its message.
+
+```csharp
+router.Add("POST", "/player/heal", "Heal the player by {amount}, or to full", request =>
+{
+    Player player = Object.FindObjectOfType<Player>() ?? throw new ApiException(409, "no player in this scene");
+    player.Heal(request.Int("amount", player.MaxHealth));
+    return new { health = player.Health };
+});
+```
+
+For work that takes several frames, use the other `Add` overload. It gives you a `respond` callback, which you call once from
+a coroutine started with `mainThread.Run(...)`.
+
+**2. A tool in the bridge.** The agent reads the description to decide when to call the tool.
+
+```csharp
+Add("player_heal", "Heal the player. Without an amount, heals to full.",
+    args => Post("/player/heal", Pick(args, "amount")),
+    new Prop("amount", "integer", "How much to heal."));
+```
+
+**3. Per-frame watchers.** Code that must run every frame, such as a scene watcher or an event log, subscribes to
+`MainThread.EachFrame`.
+
+**4. Tools from another mod.** A mod can add tools without referencing the harness. Its plugin class declares this method,
+and the harness finds and calls it once at startup:
+
+```csharp
+private void RegisterControlTools(Action<IDictionary<string, object>> addTool)
+{
+    addTool(new Dictionary<string, object>
+    {
+        ["name"] = "status",
+        ["description"] = "Whether the mod is connected to its server.",
+        ["readOnly"] = true,
+        ["handler"] = (Func<string, string>)(argsJson => "{\"connected\": true}"),
+    });
+}
+```
+
+The agent sees it as `<mod>_status`, where `<mod>` is the mod's plugin name in lower case. The full list of keys is in
+`Core/Control/ModTools.cs`.
+
+**Rules that keep hooks reliable**
+- Act through the game's own code, such as a button's `onClick` or a service's method, rather than writing its state. The
+  game then runs everything that follows, as it would for a player.
+- A route must answer within 30 seconds. For a longer wait, start the work in the route and have the bridge poll a status
+  route.
+- Decompiled game code goes in the git-ignored `Decompiled/` folder for reading only. Never commit it or copy it into the
+  plugin.
+
+## Keep a game branch up to date
+
+Merge `main` into your branch whenever the core changes, then build and test in the game:
+
+```
+git fetch origin
+git merge origin/main
+```
+
+A fix to the core belongs on `main`. Make it there, keep `Core/` free of any one game's names and types, and merge it out to
+every game branch.
 
 ## The seams a game supplies
 
 | Side | The core expects | Why |
 |---|---|---|
 | Plugin | `UnityMcp.Control.ControlPlugin` with a static `Log` (BepInEx `ManualLogSource`) | The core logs through it |
-| Plugin | Unity's, BepInEx's and the Input System's references (`Unity.InputSystem.dll`), the game's Unity version | Each game's project compiles the core against its own; key input uses the Input System |
+| Plugin | Unity's, BepInEx's, Newtonsoft.Json's and the Input System's references (`Unity.InputSystem.dll`), the game's Unity version | Each game's project compiles the core against its own; key input uses the Input System |
 | Plugin | `MainThread.EachFrame` handlers, if any | A game's per-frame watchers (Against the Storm's scene watcher) |
 | Bridge | `UnityMcp.Bridge.GameInfo`: `ServerName`, `Instructions`, `StateFolder`, `StateEnv` | The MCP server's name and text; where config changes are remembered |
 | Bridge | `UnityMcp.Bridge.Tools` (partial, with `Add`, `Prop`, `Post`, `Pick`; its constructor ends with `AddCoreTools()`), `Game` | The game's tool list with the core's (`CoreTools.cs`), and how its copies are launched |
 
 What differs per game beyond that stays on the game's branch: launching (Steam's launch environment, a mod manager's
 profile), ports, the input system's wrappers, UniTask's version.
+
+## AI declaration
+
+This project was written almost entirely by Claude, Anthropic's AI model, working in Claude Code. A person directed the work,
+chose what to build, and checked the results by running the games. Commits Claude helped write carry a `Co-Authored-By:
+Claude` trailer.
+
+The harness exists so that AI agents can test games and mods. Its tools and descriptions are written for an agent to read.
+
+## License
+
+The harness's code is under the [MIT License](LICENSE).
+
+The license covers this repository's code only. The games, their code and assets, and their names belong to their owners.
+Decompiled game code is never part of this repository.
