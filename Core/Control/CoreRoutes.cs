@@ -42,11 +42,11 @@ public static class CoreRoutes
 
         // ---- scene hierarchy (Hierarchy.cs) ----
         router.Add("GET", "/hierarchy", "The scene hierarchy. Without {path}: every loaded scene (and DontDestroyOnLoad) with its root objects. With {path} " +
-                                        "(as /ui/buttons and /hierarchy/find give it): that object. {depth: 1} levels of children (max 6), " +
+                                        "(as /ui/buttons and /hierarchy/find give it): that object. {depth: 1} levels below the scene or the object (max 6), " +
                                         "{components: true} lists each object's component types, {inactive: true} includes inactive objects",
             request => Hierarchy.Describe(request, mainThread.gameObject));
-        router.Add("GET", "/hierarchy/find", "Objects in the loaded scenes whose name contains {name} and/or that have a component whose type name contains " +
-                                             "{component}; {inactive: false} includes inactive objects when true; {limit: 50} (max 500)",
+        router.Add("GET", "/hierarchy/find", "Objects in the loaded scenes whose name contains {name} and/or that have a component of type {component} " +
+                                             "(its exact name, else any type whose name contains it); {inactive: true} includes inactive objects; {limit: 50} (max 500)",
             request => Hierarchy.Find(request, mainThread.gameObject));
 
         // ---- capture (Screenshot.cs, Recorder.cs) ----
