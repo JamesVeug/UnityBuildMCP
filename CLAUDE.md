@@ -5,14 +5,14 @@ Test harness for *Against the Storm* and its multiplayer mod. See `README.md` fo
 
 ## The shared core (UNITY_BUILD_MCP)
 
-This is the `against_the_storm` branch of `UNITY_BUILD_MCP` (was `ATS_MCP`, now kept read-only). The parts every game's harness shares live
+This folder (`C:\GitProjects\ATS_MCP`) is a clone of `UNITY_BUILD_MCP` with the `against_the_storm` branch checked out; its local `main` is the old `ATS_MCP` history, kept for reference. The parts every game's harness shares live
 in `Core/` and come from the `main` branch: the plugin's HTTP server, router, main-thread queue, JSON, screenshots and other
 mods' tools (`Core/Control/`), and the bridge's MCP loop, mod tools and BepInEx config edits (`Core/Bridge/`); the projects
 take them in through `Core/Control.props` and `Core/Bridge.props`. Plugin and bridge code is in the namespaces
 `UnityMcp.Control` and `UnityMcp.Bridge`; the assembly names, plugin GUID and ports are unchanged.
 
-- **A core change is made on `main`** (`C:\GitProjects\UNITY_BUILD_MCP`) and merged here (`git merge main`), and into every other
-  game branch. Never merge this branch into `main`; a core fix found here is moved to `main` first.
+- **A core change is made on `main`** (`C:\GitProjects\UNITY_BUILD_MCP`), pushed, and merged here with `git fetch` then
+  `git merge origin/main` (never `git merge main`: here that is the old history), and into every other game branch. Never merge this branch into `main`; a core fix found here is moved to `main` first.
 - This game's seams for the core: `GameInfo` (the MCP server's name and text) and `ControlPlugin.Log`.
 - `README.md` and `CLAUDE.md` are this game's (`.gitattributes`: `merge=ours`; the repository's config needs
   `git config merge.ours.driver true`).
