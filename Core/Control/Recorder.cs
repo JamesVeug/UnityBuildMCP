@@ -7,8 +7,8 @@ namespace UnityMcp.Control;
 
 /// <summary>
 /// A recording of the game as JPG frames, one every few real seconds, captured from the rendered frame as the screenshot tool does
-/// (so it works whether or not the game's window is on top). The frames are joined into a video afterwards (ffmpeg); the user asked
-/// for a video of the first settlement played by tools (BACKLOG.md).
+/// (so it works whether or not the game's window is on top). The frames are joined into a video afterwards (ffmpeg), for a video of
+/// a run played by tools. Routes: <c>POST /record/start</c>, <c>POST /record/stop</c>, <c>GET /record</c>.
 /// </summary>
 internal static class Recorder
 {
@@ -31,7 +31,7 @@ internal static class Recorder
         note = "frames are frame_00000.jpg...; join them with ffmpeg -framerate N -i frame_%05d.jpg",
     };
 
-    /// <summary>POST /record/start: frames every {interval: 1} real seconds, {width: 960} wide, into {folder} (default %TEMP%\ats-recording\&lt;time&gt;).</summary>
+    /// <summary>POST /record/start: frames every {interval: 1} real seconds, {width: 960} wide, into {folder} (default %TEMP%\unity-recording\&lt;time&gt;; the bridge passes its own).</summary>
     public static object Start(HttpRequest request, MainThread mainThread)
     {
         if (s_Active)
@@ -41,7 +41,7 @@ internal static class Recorder
 
         s_Interval = Mathf.Clamp(request.Float("interval", 1f), 0.2f, 60f);
         s_Width = Mathf.Clamp(request.Int("width", 960), 320, 3840);
-        s_Folder = request.Str("folder") ?? Path.Combine(Path.GetTempPath(), "ats-recording", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+        s_Folder = request.Str("folder") ?? Path.Combine(Path.GetTempPath(), "unity-recording", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
         Directory.CreateDirectory(s_Folder);
         s_Frames = 0;
         s_Error = null;

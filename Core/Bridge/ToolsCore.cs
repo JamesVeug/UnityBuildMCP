@@ -283,6 +283,38 @@ public sealed partial class Tools
         };
     }
 
+    /// <summary>
+    /// Two copies at once: a game built with Unity's Force Single Instance refuses a second copy while one holds its mutex, so
+    /// every copy that runs is asked to close its own (the plugin's POST /game/single_instance/release) before another starts.
+    /// A game's launch tool calls it. Says what it did.
+    /// </summary>
+    private async Task<List<string>> ReleaseSingleInstance(int starting)
+    {
+        List<string> steps = new();
+        foreach (int other in m_Game.KnownInstances())
+        {
+            if (other == starting || !m_Game.IsInstanceRunning(other))
+            {
+                continue;
+            }
+
+            try
+            {
+                JsonNode? reply = await m_Game.Json(other, "POST", "/game/single_instance/release");
+                bool released = reply?["released"]?.GetValue<bool>() ?? false;
+                steps.Add(released
+                    ? $"{InstanceName(other)} closed its single-instance mutex, so this copy can start beside it"
+                    : $"{InstanceName(other)} holds no single-instance mutex (closed before)");
+            }
+            catch (Exception e)
+            {
+                steps.Add($"{InstanceName(other)} runs and could not be asked to allow another copy ({e.Message}): the game may refuse to start");
+            }
+        }
+
+        return steps;
+    }
+
     private async Task<ModTools.Tool?> FindModTool(string name)
     {
         if (Mods.Current.TryGetValue(name, out ModTools.Tool? tool))

@@ -14,30 +14,11 @@ internal static class Api
 {
     public static void Register(Router router, MainThread mainThread)
     {
-        router.Add("GET", "/", "List the routes", (_, respond) => respond(HttpResponse.Json(new
-        {
-            plugin = ControlPlugin.PLUGIN_NAME,
-            version = ControlPlugin.PLUGIN_VERSION,
-            routes = router.Routes.Select(r => new { method = r.Method, path = r.Path, description = r.Description }),
-        })), offMainThread: true);
-
-        router.Add("GET", "/health", "Answers from the HTTP thread, even while the game is frozen; 'frame' stops advancing if it is",
-            (_, respond) => respond(HttpResponse.Json(new { ok = true, frame = MainThread.Frame, version = ControlPlugin.PLUGIN_VERSION })),
-            offMainThread: true);
-
         // ---- state ----
         router.Add("GET", "/state", "Where the game is: phase (Starting, Loading, Menu, WorldMap, Game), scene, loading screen, game version, " +
                                     "what Continue would load, and in a settlement its year, season, reputation, villagers and buildings", _ => State.Describe());
         router.Add("GET", "/settlement", "The settlement: calendar, reputation (sources, rate) and impatience (limit, rate, grace period) with the HUD bars' words, difficulty, biome, villagers by race, buildings by kind, and the goods in the main storage " +
                                          "({goods: <part of a name>} filters them)", State.Settlement);
-
-        // ---- other mods' tools (ModTools.cs; README 'Extending') ----
-        ModTools modTools = ModTools.Instance;
-        router.Add("GET", "/mods", "Tools other BepInEx plugins registered (RegisterControlTools): each with its MCP name, route, description and input schema; " +
-                                   "plus each mod's registration problems. Answers from the HTTP thread",
-            (_, respond) => respond(HttpResponse.Json(modTools.Describe())), offMainThread: true);
-        router.AddPrefix("POST", ModTools.RoutePrefix, ModTools.RoutePrefix + "{mod}/{tool}", "Call a mod's tool with the JSON body as its arguments (GET /mods lists them)", modTools.Handle);
-        router.AddPrefix("GET", ModTools.RoutePrefix, ModTools.RoutePrefix + "{mod}/{tool}", "Call a read-only mod tool, with query values as its arguments", modTools.Handle);
 
         // ---- menu ----
         router.Add("POST", "/menu/continue", "Press the main menu's Continue (LoadGameButton): loads the settlement in progress, or opens the world map when there is none. " +
@@ -356,20 +337,8 @@ internal static class Api
         router.Add("POST", "/ui/popup/close", "Close {popup} (a class name or part of one; default the top one) through its own Back, as the Back key, its back button " +
                                               "or a click outside it does, and wait for it to go. Refused for a popup that must be answered with one of its buttons",
             (request, respond) => mainThread.Run(Ui.Close(request, respond)));
-        router.Add("GET", "/ui/buttons", "Active UI buttons with their labels, interactable flags and hierarchy paths. {text} filters by label or path", Buttons);
-        router.Add("POST", "/ui/click", "Click a button by {text} (its label; exact match first, then substring) or {path}, waiting up to {timeout: 10} s (max 25) " +
-                                        "for it to appear and become clickable. {force: true} clicks even if not interactable",
-            (request, respond) => mainThread.Run(ClickWhenReady(request, respond)));
 
         // ---- capture / process ----
-        router.Add("GET", "/screenshot", "The rendered frame as an image. {maxWidth: 1280, format: jpg|png, quality: 75}",
-            (request, respond) => mainThread.Run(Screenshot.Capture(request, respond)));
-        router.Add("POST", "/record/start", "Record the rendered frames as JPGs, one every {interval: 1} real seconds, {width: 960} wide, into {folder} " +
-                                            "(default %TEMP%\\ats-recording\\<time>): for a video of a run", request => Recorder.Start(request, mainThread));
-        router.Add("POST", "/record/stop", "Stop the recording; returns its folder and frame count", _ => Recorder.Stop());
-        router.Add("GET", "/record", "The recording: active, folder, frames", _ => Recorder.Status());
-        router.Add("POST", "/game/single_instance/release", "TEST AID: close this copy's single-instance mutex (Unity's Force Single Instance), so one more copy of the game can start " +
-                                                            "beside it; game_launch does it for every running copy before it starts another", _ => SingleInstance.Release());
         router.Add("POST", "/game/quit", "Quit the game. If this session switched profiles, the profile the game started on is first made the one it opens next (startProfile)", (_, respond) =>
         {
             // The player's next start must open their own profile, whatever the tests switched to
@@ -384,7 +353,7 @@ internal static class Api
             }
 
             respond(HttpResponse.Json(new { quitting = true, startProfile }));
-            mainThread.Run(QuitNextFrame());
+            mainThread.Run(CoreRoutes.QuitNextFrame());
         });
     }
 
@@ -408,121 +377,6 @@ internal static class Api
 
         bool loadsGame = load.HasActiveState();
         load.button.onClick.Invoke();
-        return new { pressed = Label(load.button), loading = loadsGame ? "Game" : "WorldMap" };
-    }
-
-    // ---- UI ----
-
-    internal static string Label(Button button)
-    {
-        if (button == null)
-        {
-            return "(gone)"; // destroyed: its screen closed
-        }
-
-        TMP_Text tmp = button.GetComponentInChildren<TMP_Text>();
-        if (tmp != null && !string.IsNullOrWhiteSpace(tmp.text))
-        {
-            return tmp.text.Trim();
-        }
-
-        Text text = button.GetComponentInChildren<Text>();
-        return text != null ? text.text.Trim() : "";
-    }
-
-    private static object Buttons(HttpRequest request)
-    {
-        string filter = request.Str("text");
-        return Object.FindObjectsOfType<Button>()
-            .Where(b => b.isActiveAndEnabled)
-            .Select(b => new { label = Label(b), interactable = b.IsInteractable(), path = Json.Path(b.transform) })
-            .Where(b => filter == null || b.label.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 || b.path.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
-            .OrderBy(b => b.path)
-            .ToList();
-    }
-
-    /// <summary>The one active button the request names, or null with the reason. Several matches is final: waiting will not help.</summary>
-    private static Button FindButton(HttpRequest request, out string problem, out bool final)
-    {
-        Button[] buttons = Object.FindObjectsOfType<Button>().Where(b => b.isActiveAndEnabled).ToArray();
-        Button[] matches;
-        string path = request.Str("path");
-        if (path != null)
-        {
-            matches = buttons.Where(b => Json.Path(b.transform) == path).ToArray();
-        }
-        else
-        {
-            string text = request.Str("text") ?? throw new ApiException(400, "give {text} or {path}");
-            matches = buttons.Where(b => string.Equals(Label(b), text, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (matches.Length == 0)
-            {
-                matches = buttons.Where(b => Label(b).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
-            }
-        }
-
-        final = matches.Length > 1;
-        problem = matches.Length == 0 ? "no active button matches; see /ui/buttons" :
-            matches.Length > 1 ? "several buttons match: " + string.Join(", ", matches.Select(b => $"'{Label(b)}' at {Json.Path(b.transform)}")) + ". Use {path}" : null;
-        return matches.Length == 1 ? matches[0] : null;
-    }
-
-    /// <summary>Clicks the named button as soon as it exists and is interactable, checking every frame up to the timeout.</summary>
-    private static IEnumerator ClickWhenReady(HttpRequest request, Action<HttpResponse> respond)
-    {
-        bool force = request.Bool("force", false);
-        float timeout = Mathf.Clamp(request.Float("timeout", 10f), 0f, 25f);
-        float start = Time.realtimeSinceStartup;
-
-        while (true)
-        {
-            Button button = null;
-            string problem = null;
-            bool final = false;
-            HttpResponse answer = null;
-            try
-            {
-                button = FindButton(request, out problem, out final);
-                if (button != null && !button.IsInteractable() && !force)
-                {
-                    problem = $"'{Label(button)}' is not interactable (locked for a moment, or the menu is still animating in)";
-                }
-                else if (button != null)
-                {
-                    string label = Label(button);
-                    string path = Json.Path(button.transform);
-                    button.onClick.Invoke();
-                    answer = HttpResponse.Json(new { clicked = label, path, waited = Json.R(Time.realtimeSinceStartup - start) });
-                }
-            }
-            catch (ApiException e)
-            {
-                answer = HttpResponse.Error(e.Status, e.Message);
-            }
-            catch (Exception e)
-            {
-                ControlPlugin.Log.LogError(e);
-                answer = HttpResponse.Error(500, e.Message);
-            }
-
-            if (answer == null && (final || Time.realtimeSinceStartup - start >= timeout))
-            {
-                answer = HttpResponse.Error(button == null && !final ? 404 : 409, problem + (final ? "" : $" (waited {timeout:0.#} s)"));
-            }
-
-            if (answer != null)
-            {
-                respond(answer);
-                yield break;
-            }
-
-            yield return null;
-        }
-    }
-
-    private static IEnumerator QuitNextFrame()
-    {
-        yield return null;
-        Application.Quit();
+        return new { pressed = UiButtons.Label(load.button), loading = loadsGame ? "Game" : "WorldMap" };
     }
 }

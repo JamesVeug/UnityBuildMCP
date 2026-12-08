@@ -62,9 +62,10 @@ public class ControlPlugin : BaseUnityPlugin
         MainThread.EachFrame += State.WatchSceneLoads;
         MainThread.EachFrame += Events.Update;
         MainThread mainThread = host.AddComponent<MainThread>();
-        host.AddComponent<ModTools>(); // Api.Register reads ModTools.Instance: other plugins' tools
+        host.AddComponent<ModTools>(); // CoreRoutes.Register reads ModTools.Instance: other plugins' tools
 
         Router router = new Router();
+        CoreRoutes.Register(router, mainThread, PLUGIN_NAME, PLUGIN_VERSION); // the core's routes (UNITY_BUILD_MCP main)
         Api.Register(router, mainThread);
 
         int port = m_Port.Value;

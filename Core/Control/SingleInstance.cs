@@ -5,8 +5,8 @@ using System.Runtime.InteropServices;
 namespace UnityMcp.Control;
 
 /// <summary>
-/// TEST AID for two copies of the game at once (the multiplayer mod's tests). The game is built with Unity's "Force Single
-/// Instance": the player holds a named mutex ("...-SingleInstanceMutex-...") and a second copy that finds it shows
+/// TEST AID for two copies of the game at once (a multiplayer mod's tests). For a game built with Unity's "Force Single
+/// Instance", the player holds a named mutex ("...-SingleInstanceMutex-...") and a second copy that finds it shows
 /// "Another instance is already running" and stops. Closing that mutex's handle in this process lets one more copy start
 /// (which then holds a mutex of its own). Nothing else of the game depends on the handle.
 /// </summary>

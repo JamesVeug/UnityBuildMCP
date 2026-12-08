@@ -222,7 +222,7 @@ internal static class Ui
                 .ToList(),
             buttons = window.Root.GetComponentsInChildren<Button>(false)
                 .Where(b => b.isActiveAndEnabled && b != window.Blend)
-                .Select(b => new { label = Api.Label(b), interactable = b.IsInteractable(), path = Json.Path(b.transform) })
+                .Select(b => new { label = UiButtons.Label(b), interactable = b.IsInteractable(), path = Json.Path(b.transform) })
                 .ToList(),
             path = Json.Path(root),
         };
@@ -346,7 +346,7 @@ internal static class Ui
             (how, run) = BackOf(window);
             if (run == null)
             {
-                string labels = string.Join(", ", window.Root.GetComponentsInChildren<Button>(false).Where(b => b.isActiveAndEnabled).Select(b => $"'{Api.Label(b)}'"));
+                string labels = string.Join(", ", window.Root.GetComponentsInChildren<Button>(false).Where(b => b.isActiveAndEnabled).Select(b => $"'{UiButtons.Label(b)}'"));
                 throw new ApiException(409, $"{window.Name} has no Back of its own (not backable, no back button, its blend not clickable): " +
                                             $"answer it with one of its buttons ({labels})");
             }

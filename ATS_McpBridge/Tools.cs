@@ -781,16 +781,6 @@ public sealed partial class Tools
                            "Returns ui_status afterwards. Refused for a popup that must be answered (ui_status shows back: null); answer those with ui_click.",
             args => Post("/ui/popup/close", Pick(args, "popup")),
             new Prop("popup", "string", "The popup's class name from ui_status, or part of it (default: the top one)."));
-        Add("ui_list_buttons", "Active UI buttons with their labels, interactable flags and hierarchy paths. A settlement's HUD has hundreds: filter with `text`.",
-            args => Get("/ui/buttons", Pick(args, "text")),
-            new Prop("text", "string", "Only buttons whose label or path contains this."));
-        Add("ui_click", "Click a UI button by its label (exact match first, then substring) or by hierarchy path. Waits (default 10 s) for the button to " +
-                        "appear and become clickable.",
-            args => Post("/ui/click", Pick(args, "text", "path", "force", "timeout")),
-            new Prop("text", "string", "The button's label."),
-            new Prop("path", "string", "The button's hierarchy path from ui_list_buttons, when labels are ambiguous or empty (icon buttons)."),
-            new Prop("timeout", "number", "Seconds to wait for it to be clickable (default 10, max 25; 0 = fail at once)."),
-            new Prop("force", "boolean", "Click even if the button is not interactable."));
 
         // ---- other mods' tools ----
         Add("mod_list", "Tools that other mods (BepInEx plugins) add through ATS_Control, with their input schemas and each mod's registration problems. " +
@@ -803,18 +793,6 @@ public sealed partial class Tools
             instanceProp);
 
         // ---- capture / raw ----
-        Add("screenshot", "Capture the game's rendered frame and return it as an image. Also saved to a file whose path is returned.", Screenshot,
-            new Prop("maxWidth", "integer", "Downscale to this width (default 1280)."),
-            new Prop("format", "string", "jpg (default) or png.", false, ["jpg", "png"]),
-            new Prop("quality", "integer", "JPEG quality 1-100 (default 75)."));
-        Add("record_start", "Start recording the game's rendered frames as JPG files, one every interval real seconds (whether or not its window is on top), " +
-                            "for a video of a run: join them afterwards with ffmpeg -framerate N -i frame_%05d.jpg.",
-            args => Post("/record/start", Pick(args, "interval", "width", "folder")),
-            new Prop("interval", "number", "Real seconds between frames (default 1)."),
-            new Prop("width", "integer", "Frame width (default 960)."),
-            new Prop("folder", "string", "Where to write the frames (default %TEMP%\\ats-recording\\<time>)."));
-        Add("record_stop", "Stop recording the game's frames; returns the folder and how many frames were written.", args => Post("/record/stop"));
-        Add("record_status", "The frame recording: active, folder, frames written.", args => Get("/record"));
 
         Add("game_api", "Call any ATS_Control route directly (GET / lists them), on the selected instance or the one given. For things the other tools do not cover.", Raw,
             new Prop("method", "string", "HTTP method.", true, ["GET", "POST"]),
@@ -858,37 +836,6 @@ public sealed partial class Tools
             ? $"its control server answers at {m_Game.UrlOf(instance)}; process {(pids.Length > 0 ? pids : "not found")}; selected"
             : $"but the control server did not answer at {m_Game.UrlOf(instance)} in time (process {(pids.Length > 0 ? pids : "not running")}). Check read_log {{instance: {instance}}} for ATS_Control.");
         return up ? Text(string.Join("\n", steps)) : Error(string.Join("\n", steps));
-    }
-
-    /// <summary>
-    /// Two copies at once: the game refuses a second copy while one holds Unity's single-instance mutex, so every copy that
-    /// runs is asked to close its own (a test aid of the plugin's) before another starts. Says what it did.
-    /// </summary>
-    private async Task<List<string>> ReleaseSingleInstance(int starting)
-    {
-        List<string> steps = new();
-        foreach (int other in m_Game.KnownInstances())
-        {
-            if (other == starting || !m_Game.IsInstanceRunning(other))
-            {
-                continue;
-            }
-
-            try
-            {
-                JsonNode? reply = await m_Game.Json(other, "POST", "/game/single_instance/release");
-                bool released = reply?["released"]?.GetValue<bool>() ?? false;
-                steps.Add(released
-                    ? $"{InstanceName(other)} closed its single-instance mutex, so this copy can start beside it"
-                    : $"{InstanceName(other)} holds no single-instance mutex (closed before)");
-            }
-            catch (Exception e)
-            {
-                steps.Add($"{InstanceName(other)} runs and could not be asked to allow another copy ({e.Message}): the game may refuse to start");
-            }
-        }
-
-        return steps;
     }
 
     /// <summary>Starts an instance (refreshing BepInEx_Pn first for n &gt;= 2) and says what it did.</summary>

@@ -215,7 +215,7 @@ internal static class Session
 
     private static string Text(TMP_Text text) => text != null ? System.Text.RegularExpressions.Regex.Replace(text.text ?? "", "<[^>]*>", "").Trim() : null;
 
-    private static object Button(Button b) => b == null ? null : new { label = Api.Label(b), shown = b.gameObject.activeInHierarchy, interactable = b.IsInteractable() };
+    private static object Button(Button b) => b == null ? null : new { label = UiButtons.Label(b), shown = b.gameObject.activeInHierarchy, interactable = b.IsInteractable() };
 
     /// <summary>GET /result: the result screen: won or lost, the game's words for it, experience, the currencies gained, the score.</summary>
     public static IEnumerator Result(Action<HttpResponse> respond)
