@@ -148,6 +148,8 @@ Environment variables for the bridge: `TOTS_PATH` (game folder; default the Stea
 | `mod_list`, `mod_call` | The tools other mods registered (with their schemas and registration problems); call one by name with `{tool, args}`, on the selected instance or `{instance}`. Always listed, for clients that do not pick up new tools. |
 | Mods' own tools | Listed after the built-in ones while the game runs with a mod that registers tools. The Multiplayer mod's: `multiplayer_status` (transport, connection, room, players with ids, bots, remote hobbits, config), `multiplayer_host`, `multiplayer_join`, `multiplayer_leave`, `multiplayer_configure` (room name, player name, max players), `multiplayer_bot_spawn`, `multiplayer_bot_remove`. |
 | `screenshot` | The rendered frame as an image (also saved to `%TEMP%\tots-screenshots\`). |
+| `record_start`, `record_stop`, `record_status` | Record the rendered frames as JPGs every few real seconds (core; default `%TEMP%\tots-recording\<time>`), for a video of a run; joined with ffmpeg afterwards. |
+| `hierarchy`, `hierarchy_find` | The scene hierarchy (core): loaded scenes and their roots, an object by path with its children and components; objects found by name or component type. |
 | `game_api` | Any route directly, on the selected instance or the one given by `instance` or `port`. |
 
 `game_status`, `game_wait`, `game_quit`, `read_log`, `game_api` and `mod_call` take `instance` for one call without changing the selection. `game_status` also lists every instance (ports, process ids, which is selected, whether its server answers). Every other tool acts on the selected instance.
