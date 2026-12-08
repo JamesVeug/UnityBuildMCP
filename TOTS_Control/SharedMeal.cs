@@ -305,7 +305,9 @@ internal static class SharedMealManager_QueueSharedMeal_Patch
         {
             if (__instance.SharedMealQueued && __instance.QueuedSharedMealLocationConfig == location)
             {
-                SharedMealWatch.Add("queued", new { venue = SharedMeals.VenueName(location), date = date.ToString(), guests = attendees?.Select(SharedMeals.NpcName).ToList() });
+                // A local copy: BepInEx.Analyzers' Harmony003 reads a call on a value-type parameter as a write to it
+                ShireDate when = date;
+                SharedMealWatch.Add("queued", new { venue = SharedMeals.VenueName(location), date = when.ToString(), guests = attendees?.Select(SharedMeals.NpcName).ToList() });
             }
         }
         catch (Exception e)
@@ -367,7 +369,12 @@ internal static class SharedMealManager_RaiseSharedMealCompleteEvent_Patch
 [HarmonyPatch(typeof(SharedMealManager), nameof(SharedMealManager.ClearSharedMealState))]
 internal static class SharedMealManager_ClearSharedMealState_Patch
 {
-    private static void Prefix(MealEndReason reason) => SharedMealWatch.Add("ended", new { reason = reason.ToString() });
+    // A local copy, as in the QueueSharedMeal patch (Harmony003)
+    private static void Prefix(MealEndReason reason)
+    {
+        MealEndReason why = reason;
+        SharedMealWatch.Add("ended", new { reason = why.ToString() });
+    }
 }
 
 /// <summary>

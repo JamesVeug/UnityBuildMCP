@@ -512,8 +512,12 @@ internal static class SellUIPanel_CompleteSale_Patch
     private static void Prefix(SellUIPanel __instance, IndexItem item, out (int money, string name) __state) =>
         __state = (Shops.Money(), Clock.Safe(() => Inventories.ItemName(item.Top)));
 
-    private static void Postfix(SellUIPanel __instance, int selectedAmount, IndexItem item, int itemValue, (int money, string name) __state) =>
-        ShopWatch.Add("sold", Clock.Safe(() => __instance.m_ShopID), item, selectedAmount, itemValue, __state.money, __state.name);
+    // Deconstructed first: BepInEx.Analyzers' Harmony003 reads a field of a value-type parameter as a write to it
+    private static void Postfix(SellUIPanel __instance, int selectedAmount, IndexItem item, int itemValue, (int money, string name) __state)
+    {
+        var (moneyBefore, name) = __state;
+        ShopWatch.Add("sold", Clock.Safe(() => __instance.m_ShopID), item, selectedAmount, itemValue, moneyBefore, name);
+    }
 }
 
 [HarmonyPatch(typeof(InventoryManager), nameof(InventoryManager.DoBoughtItem))]
