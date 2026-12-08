@@ -93,6 +93,7 @@ or the same in a project's `.mcp.json` (this repository has one). Without an MCP
 | `ui_status`, `popup_close`, `decision_answer` | Every open popup (and the panels that act as one, such as a new settlement's forest mysteries) with its texts, buttons and how it closes; what holds the clock, the input and the Back key. Close a popup through its own Back. Answer the game's yes-or-no question (a `DecisionPopup`) with its Confirm or Cancel (B-35). |
 | `ui_list_buttons`, `ui_click` | Active UI buttons (label, interactable, path); click one by label or path. |
 | `screenshot` | The rendered frame as an image. |
+| `hierarchy`, `hierarchy_find` | The scene hierarchy (core): loaded scenes and their roots, an object by path with its children and components; objects found by name or component type. |
 | `record_start`, `record_stop`, `record_status` | Record the rendered frames as JPGs every few real seconds (whether or not the game's window is on top), for a video of a run; joined with ffmpeg afterwards. |
 | `mod_list`, `mod_call` | Tools other mods registered; call one by name. |
 | `game_api` | Call any route directly (`GET /` lists them). |
