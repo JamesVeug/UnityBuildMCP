@@ -44,8 +44,9 @@ run time until the next order arrives, and take a screenshot.
 ## Branches
 
 - **`main` is the core, with no game in it.** `Core/Control/` holds the plugin's HTTP server and router, main-thread
-  dispatch, JSON helpers, screenshots, other mods' tools and key input. `Core/Bridge/` holds the MCP server loop, other mods'
-  tools as MCP tools, BepInEx config edits and the core's tools. `Core/Control.props` and `Core/Bridge.props` add them to a
+  dispatch, JSON helpers, screenshots, other mods' tools and key input. `Core/Bridge/` holds the MCP server loop, the HTTP calls
+  to the plugin, the game's processes, instances and log, the tool list with its helpers, other mods' tools as MCP tools,
+  BepInEx config edits, and the core's tools. `Core/Control.props` and `Core/Bridge.props` add them to a
   game's projects. `main` does not build on its own.
 - **Each game has its own branch, named by the game's full name.** `tales_of_the_shire` (was `TOTS_MCP`) and
   `against_the_storm` (was `ATS_MCP`). Each holds the game's own tools on top of the core: `<Game>_Control/`,
@@ -152,15 +153,63 @@ git worktree add ..\UNITY_BUILD_MCP-against_the_storm against_the_storm
 
    Pick a first port no other game's branch uses. Against the Storm uses 8775 and Tales of the Shire uses 8765.
 
-4. **Write the bridge.** The core expects three types in `UnityMcp.Bridge`:
-   - `GameInfo` gives the MCP server's name, its instructions to the agent, and where config changes are kept.
-   - `Game` launches and finds the game's process and sends HTTP calls to the plugin. The core uses `IsRunning`, `Call` and
-     `Reply`.
-   - `Tools` is a partial class with `Add`, `Prop`, `Get`, `Post`, `Pick`, `List`, `Call` and `Mods`. Its constructor ends
-     with `AddCoreTools()`.
+4. **Write the bridge.** The core already has the MCP server, the HTTP calls to the plugin, the game's processes and log, and
+   the code behind the generic tools. The game supplies three small pieces in `UnityMcp.Bridge`:
 
-   The quickest start is to copy these three files from `against_the_storm`. Rewrite `GameInfo`. Change `Game`'s process name,
-   paths and port. In `Tools`, keep the plumbing at the bottom of the file and delete the game's own tools.
+   ```csharp
+   namespace UnityMcp.Bridge;
+
+   public static class GameInfo
+   {
+       public const string ServerName = "mygame";        // tools appear as mcp__mygame__*
+       public const string ControlName = "MyGame_Control"; // the plugin's name, for messages
+       public const string StateFolder = "MyGame_MCP";     // %LOCALAPPDATA%\MyGame_MCP keeps config changes
+       public const string StateEnv = "MYGAME_MCP_STATE";
+       public const string Instructions =
+           "Drives a running copy of My Game through the MyGame_Control BepInEx plugin. " +
+           "Start the game, then use game_status, screenshot, key_press and read_log.";
+   }
+
+   public sealed partial class Game
+   {
+       public const string ProcessName = "MyGame"; // MyGame.exe
+
+       public string GamePath { get; } =
+           Environment.GetEnvironmentVariable("MYGAME_PATH") ?? @"C:\Program Files (x86)\Steam\steamapps\common\My Game";
+
+       public int BasePort { get; } = 8785; // the plugin's first port
+
+       public string BepInExRoot(int instance) => Path.Combine(GamePath, instance == 1 ? "BepInEx" : $"BepInEx_P{instance}");
+   }
+
+   public sealed partial class Tools
+   {
+       public Tools(Game game)
+       {
+           m_Game = game;
+           Mods = new ModTools(game);
+
+           Add("game_status", "Whether the game runs and its control server answers.", Status);
+           Add("screenshot", "The game's rendered frame as an image.", Screenshot);
+           Add("read_log", "The end of the BepInEx log.", ReadLog,
+               new Prop("lines", "integer", "How many lines (default 80)."));
+           Add("mod_list", "Tools that other mods registered with the control plugin.", ModList);
+           Add("mod_call", "Call another mod's tool by its name.", ModCall,
+               new Prop("tool", "string", "The tool's name from mod_list.", Required: true),
+               new Prop("args", "object", "Its arguments."));
+           Add("game_api", "Call any route of the control plugin (GET / lists them).", Raw,
+               new Prop("method", "string", "GET or POST.", Required: true),
+               new Prop("path", "string", "The route, e.g. /screenshot.", Required: true),
+               new Prop("body", "object", "The JSON body, or query values for GET."));
+
+           AddCoreTools(); // the core's tools, such as key_press
+       }
+   }
+   ```
+
+   This bridge expects you to start the game yourself. To have the agent launch and quit it, copy `Launch` from a game
+   branch's `Game` and the `game_launch` and `game_quit` tools from its `Tools`. Launching differs per game: Steam's launch
+   environment, a mod manager's profile, a DRM stub.
 
 5. **Build, deploy and check the server.** Build the plugin, copy `MyGame_Control.dll` into `BepInEx\plugins\MyGame_Control\`,
    and start the game. The BepInEx log should show the server's address. Then ask it for its routes:
@@ -251,11 +300,12 @@ every game branch.
 | Plugin | `UnityMcp.Control.ControlPlugin` with a static `Log` (BepInEx `ManualLogSource`) | The core logs through it |
 | Plugin | Unity's, BepInEx's, Newtonsoft.Json's and the Input System's references (`Unity.InputSystem.dll`), the game's Unity version | Each game's project compiles the core against its own; key input uses the Input System |
 | Plugin | `MainThread.EachFrame` handlers, if any | A game's per-frame watchers (Against the Storm's scene watcher) |
-| Bridge | `UnityMcp.Bridge.GameInfo`: `ServerName`, `Instructions`, `StateFolder`, `StateEnv` | The MCP server's name and text; where config changes are remembered |
-| Bridge | `UnityMcp.Bridge.Tools` (partial, with `Add`, `Prop`, `Post`, `Pick`; its constructor ends with `AddCoreTools()`), `Game` | The game's tool list with the core's (`CoreTools.cs`), and how its copies are launched |
+| Bridge | `UnityMcp.Bridge.GameInfo`: `ServerName`, `ControlName`, `Instructions`, `StateFolder`, `StateEnv` | The MCP server's name and text; the plugin's name in messages; where config changes are remembered |
+| Bridge | `UnityMcp.Bridge.Game` (partial): `ProcessName`, `GamePath`, `BasePort`, `BepInExRoot(int)` | Where the game and each instance's BepInEx are, and which port instance 1 answers on. HTTP, processes and the log are in `GameCore.cs` |
+| Bridge | `UnityMcp.Bridge.Tools` (partial): a constructor that sets `m_Game` and `Mods`, adds the game's tools and ends with `AddCoreTools()` | The game's tool list. Dispatch, the helpers (`Add`, `Prop`, `Get`, `Post`, `Pick`...) and the generic tools' code are in `ToolsCore.cs`; the core's own tools are in `CoreTools.cs` |
 
 What differs per game beyond that stays on the game's branch: launching (Steam's launch environment, a mod manager's
-profile), ports, the input system's wrappers, UniTask's version.
+profile), preparing extra instances, ports, the input system's wrappers, UniTask's version.
 
 ## AI declaration
 
