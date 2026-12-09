@@ -243,20 +243,19 @@ internal static class Saves
         }
 
         string name = Find(FileSystem().GetFiles(), request).DisplayName;
-        bool host = request.Bool("host", false);
         s_LoadStatus = $"'{name}': starting";
-        mainThread.Run(LoadRoutine(name, host));
+        mainThread.Run(LoadRoutine(name));
         return new
         {
             started = true,
             save = name,
             route = (system == "InWorld" ? "quit to the main menu (as the Lorebook does), then " : "") +
-                    (host ? "Host Game's Load Game page → its button (the Multiplayer mod hosts a room first)" : "load directly (no Multiplayer room)"),
+                    "load directly (no Multiplayer room: the bridge's save_load {host: true} hosts once in the world)",
             note = "poll /state until the player can move; /saves shows lastLoad",
         };
     }
 
-    private static IEnumerator LoadRoutine(string name, bool host)
+    private static IEnumerator LoadRoutine(string name)
     {
         // The world reload makes a new player object: how the end of the load is told apart from the old world
         int oldPlayer = PlayerManager.TryGetActivePlayer(out TotS.Player before) && before != null ? before.GetInstanceID() : 0;
@@ -314,52 +313,11 @@ internal static class Saves
             yield break;
         }
 
-        if (!host)
-        {
-            s_LoadStatus = $"'{name}': loading";
-            SaveGameManager.Instance.LoadGame(file, reloadWorld: true);
-            Singleton<TotsSystemGameStates>.Instance.LoadWorld();
-        }
-        else
-        {
-            // The player's route, so mods patching LoadGameButton.OnButtonClicked (Multiplayer: host a room) run. Since the
-            // Multiplayer mod's 1.12 only the Load Game page its Host Game menu opens hosts: open it that way when the mod has
-            // the tool, else (an older mod, or none) the main menu's own Load Game
-            JToken hostMenu = null;
-            try
-            {
-                hostMenu = ModTools.Instance?.CallSync("/mods/multiplayer/menu", "{\"open\": true, \"host\": true, \"press\": \"load\"}");
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning("[TOTS_Control] The Multiplayer mod's Host Game menu could not open the Load Game page: " + e.Message);
-            }
-
-            if (hostMenu == null)
-            {
-                menu.OnLoadGame();
-            }
-
-            LoadGameButton button = null;
-            float pageDeadline = Time.realtimeSinceStartup + 10f;
-            while (button == null && Time.realtimeSinceStartup < pageDeadline)
-            {
-                yield return null;
-                button = Object.FindObjectsOfType<FrontEndLoadGamePage>()
-                    .Where(p => p.isActiveAndEnabled && p.m_LoadGameButtons != null)
-                    .SelectMany(p => p.m_LoadGameButtons)
-                    .FirstOrDefault(b => b != null && b.File != null && b.File.DisplayName == name);
-            }
-
-            if (button == null)
-            {
-                s_LoadStatus = $"'{name}': failed: no Load Game button for it within 10 s";
-                yield break;
-            }
-
-            s_LoadStatus = $"'{name}': pressed its Load Game button";
-            button.OnButtonClicked();
-        }
+        // Loaded directly: since the Multiplayer mod's Host Game menu was removed (2026-12-10) no load hosts a room; the
+        // bridge's save_load {host: true} hosts from inside the world, as the pause menu's Host Multiplayer does
+        s_LoadStatus = $"'{name}': loading";
+        SaveGameManager.Instance.LoadGame(file, reloadWorld: true);
+        Singleton<TotsSystemGameStates>.Instance.LoadWorld();
 
         // Current reads InWorld for a frame or two after LoadWorld, before loading starts: wait for the loading state,
         // then for InWorld with a new player and the save manager idle

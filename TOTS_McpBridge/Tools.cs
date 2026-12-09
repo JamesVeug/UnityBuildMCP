@@ -24,7 +24,7 @@ public sealed partial class Tools
             "Returns the steps taken and the player's state. Works on any instance (launching instance 2 or more as game_launch does) and selects it.",
             QuickStart,
             new Prop("save", "string", "'continue' (default: the most recent save) or a save's name from list_saves (loads directly, no room)."),
-            new Prop("host_multiplayer", "boolean", "With 'continue': once in the world, host it in the Multiplayer mod's room (multiplayer_host) if it is in none. Default true when the mod is installed: since its Host Game (1.12) the main menu's Continue, and ModdingTools' Auto Continue, load offline."),
+            new Prop("host_multiplayer", "boolean", "With 'continue': once in the world, host it in the Multiplayer mod's room (multiplayer_host) if it is in none. Default true when the mod is installed: the main menu's Continue, and ModdingTools' Auto Continue, load offline; the mod hosts from inside a world (its pause menu's Host Multiplayer)."),
             new Prop("join_multiplayer", "boolean", "Press the Multiplayer button instead of loading a save, then its menu's Join (joins the room named in the Multiplayer mod's config)."),
             instanceProp,
             new Prop("timeout", "number", "Seconds to allow overall (default 300)."));
@@ -85,7 +85,7 @@ public sealed partial class Tools
         Add("list_saves", "The save files, newest first (index 0 is what Continue loads), with type (Manual/Automatic), file path, whether the game allows " +
                           "a manual save right now, and the progress of the last save_load.", _ => Get("/saves"));
         Add("menu_press_any_key", "Dismiss the 'press any key' title screen.", _ => Post("/menu/proceed"));
-        Add("menu_continue", "Press Continue on the main menu. It loads offline since the Multiplayer mod's Host Game (1.12; an older mod hosts a room first, up to 10 s): host afterwards with mod_call multiplayer_host.", _ => Post("/menu/continue"));
+        Add("menu_continue", "Press Continue on the main menu. It loads offline: host afterwards with mod_call multiplayer_host (as the mod's pause menu Host Multiplayer does).", _ => Post("/menu/continue"));
         Add("menu_load_save", "Load a save by name or index (from list_saves). This loads directly, so the Multiplayer mod does not host a room.",
             args => Post("/menu/load", Pick(args, "name", "index")),
             new Prop("name", "string", "Save name."),
@@ -151,7 +151,7 @@ public sealed partial class Tools
             SaveLoad,
             new Prop("name", "string", "Save name."),
             new Prop("index", "integer", "Save index."),
-            new Prop("host", "boolean", "Pick the save on the Load Game page the Multiplayer mod's Host Game menu opens instead of loading directly, so the mod hosts a room."),
+            new Prop("host", "boolean", "Once in the world, host it in the Multiplayer mod's room (multiplayer_host, as its pause menu's Host Multiplayer does). The mod's main-menu Host Game menu, which hosted as a save loaded, was removed on 2026-12-10."),
             new Prop("timeout", "number", "Seconds to wait for the player to be able to move (default 240)."));
 
         // ---- player ----
@@ -1117,7 +1117,7 @@ public sealed partial class Tools
                     if (hostMultiplayer && state?["multiplayer"] is JsonObject multiplayer && multiplayer["installed"]?.GetValue<bool>() == true
                         && multiplayer["active"]?.GetValue<bool>() == true && multiplayer["inRoom"]?.GetValue<bool>() != true)
                     {
-                        // Since the Multiplayer mod's Host Game (1.12) Continue loads offline: host from inside the world
+                        // Continue loads offline: host from inside the world, as the mod's pause menu does
                         Game.Reply hosted = await m_Game.Call(instance, "POST", "/mods/multiplayer/host", new JsonObject());
                         steps.Add(hosted.Ok ? "hosted the Multiplayer mod's room (multiplayer_host)" : $"multiplayer_host failed: {hosted.Status} {Game.ErrorText(hosted)}");
                     }
@@ -2242,7 +2242,8 @@ public sealed partial class Tools
 
     private async Task<JsonObject> SaveLoad(JsonObject args)
     {
-        JsonNode? started = await m_Game.Json("POST", "/saves/load", Pick(args, "name", "index", "host"));
+        JsonNode? started = await m_Game.Json("POST", "/saves/load", Pick(args, "name", "index"));
+        bool host = Bool(args, "host", false);
         DateTime deadline = DateTime.UtcNow.AddSeconds(Num(args, "timeout", 240));
         string? last = null;
         DateTime? inWorldSince = null;
@@ -2273,10 +2274,19 @@ public sealed partial class Tools
                 bool canMove = player["movementAllowed"]?.GetValue<bool>() == true;
                 if (canMove || DateTime.UtcNow - inWorldSince > TimeSpan.FromSeconds(20))
                 {
+                    string? hosted = null;
+                    if (host)
+                    {
+                        // The Multiplayer mod hosts from inside a world (its pause menu's Host Multiplayer)
+                        Game.Reply reply = await m_Game.Call("POST", "/mods/multiplayer/host", new JsonObject());
+                        hosted = reply.Ok ? "hosted the Multiplayer mod's room (multiplayer_host)" : $"multiplayer_host failed: {reply.Status} {Game.ErrorText(reply)}";
+                    }
+
                     return Json(new JsonObject
                     {
                         ["loaded"] = started?["save"]?.DeepClone(),
                         ["route"] = started?["route"]?.DeepClone(),
+                        ["hosted"] = hosted,
                         ["playerCanMove"] = canMove,
                         ["note"] = canMove ? null : "in the world, but the player cannot move after 20 s: modal_status shows what is in the way",
                         ["player"] = player.DeepClone(),
