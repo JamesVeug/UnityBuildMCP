@@ -1,6 +1,6 @@
 # Playing a run
 
-How to play Kaycee's Mod with the tools, and what the runs so far taught. The tool list is in [README.md](README.md).
+How to play Kaycee's Mod with the tools, and what the runs so far taught. The tool list is in [README.md](README.md). What to build is in [STRATEGIES.md](STRATEGIES.md).
 
 ## The loop
 
