@@ -166,7 +166,10 @@ internal static class Cards
     public static string Line(CardInfo info)
     {
         string sigils = string.Join(", ", info.Abilities.Select(SigilName));
-        return $"{Name(info)} {info.Attack}/{info.Health} ({Cost(info)}){(sigils.Length > 0 ? $" [{sigils}]" : "")}";
+        string icon = StatIcon(info, null);
+        string attack = icon != null && StatIconInfo.IconAppliesToAttack(info.SpecialStatIcon) ? icon : info.Attack.ToString();
+        string health = icon != null && StatIconInfo.IconAppliesToHealth(info.SpecialStatIcon) ? icon : info.Health.ToString();
+        return $"{Name(info)} {attack}/{health} ({Cost(info)}){(sigils.Length > 0 ? $" [{sigils}]" : "")}";
     }
 
     public static List<Ability> AbilitiesOf(PlayableCard card)
