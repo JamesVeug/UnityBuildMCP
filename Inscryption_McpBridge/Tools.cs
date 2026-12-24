@@ -205,7 +205,8 @@ public sealed partial class Tools
         m_Game.Selected = instance;
         string name = InstanceName(instance);
         List<string> steps = new();
-        if (m_Game.IsInstanceRunning(instance))
+        bool running = m_Game.IsInstanceRunning(instance);
+        if (running)
         {
             steps.Add($"{name} was already running (pid {Pids(instance)})" + (args["plugins"] != null ? "; `plugins` takes effect at its next start" : ""));
         }
@@ -223,8 +224,14 @@ public sealed partial class Tools
         }
 
         DateTime deadline = DateTime.UtcNow.AddSeconds(Num(args, "timeout", 180));
-        if (!await WaitFor(() => m_Game.IsServerUp(instance), deadline))
+        DateTime answers = running ? DateTime.UtcNow.AddSeconds(Math.Min(30, Num(args, "timeout", 180))) : deadline;
+        if (!await WaitFor(() => m_Game.IsServerUp(instance), answers))
         {
+            if (running)
+            {
+                return Error(Steps(steps, $"it does not answer at {m_Game.UrlOf(instance)}: it is still starting, it hangs, or it was started with another INSCRYPTION_CONTROL_PORT. For a second copy pass instance: 2 and leave that variable alone. See read_log."));
+            }
+
             return Error(Steps(steps, $"the control server did not answer at {m_Game.UrlOf(instance)} ({(Pids(instance) is { Length: > 0 } pids ? $"pid {pids}" : "the game is not running")}). Check read_log."));
         }
 

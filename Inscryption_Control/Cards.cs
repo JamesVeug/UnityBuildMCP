@@ -23,7 +23,18 @@ internal sealed class Glossary
 /// <summary>Cards as their faces show them.</summary>
 internal static class Cards
 {
-    public static string Name(CardInfo info) => info == null ? null : IsBoon(info) ? BoonName(info.boon) : Words.Clean(info.DisplayedNameLocalized);
+    public static string Name(CardInfo info) => info == null ? null : IsBoon(info) ? BoonName(info.boon) : Words.Clean(info.DisplayedNameLocalized) is { Length: > 0 } name ? name : "a card of static (nameless)";
+
+    /// <summary>
+    /// The shapeshifter wears another card's face until it is played. The table's cards carry that face themselves; the deck's own
+    /// data names what is under it, which the player does not see: in the deck only the red eyes give it away.
+    /// </summary>
+    private static bool IsDisguised(CardInfo info) => info.SpecialAbilities.Contains(SpecialTriggeredAbility.Shapeshifter);
+
+    private const string Disguised = "a card with glowing red eyes (its face is a disguise)";
+
+    /// <summary>A card's name in the deck.</summary>
+    public static string DeckName(CardInfo info) => IsDisguised(info) ? Disguised : Name(info);
 
     /// <summary>A boon offered as a card (the bone altar) has no name, cost or numbers.</summary>
     private static bool IsBoon(CardInfo info) => info.boon != BoonData.Type.None;
@@ -140,6 +151,11 @@ internal static class Cards
     /// <summary>A card as such: in the deck, among choices.</summary>
     public static Dictionary<string, object> Describe(CardInfo info, Glossary glossary)
     {
+        if (IsDisguised(info))
+        {
+            return new Dictionary<string, object> { ["name"] = Disguised };
+        }
+
         if (IsBoon(info))
         {
             Dictionary<string, object> boon = new() { ["name"] = Name(info) };
@@ -165,6 +181,11 @@ internal static class Cards
     /// <summary>A card in one line.</summary>
     public static string Line(CardInfo info)
     {
+        if (IsDisguised(info))
+        {
+            return Disguised;
+        }
+
         string sigils = string.Join(", ", info.Abilities.Select(SigilName));
         string icon = StatIcon(info, null);
         string attack = icon != null && StatIconInfo.IconAppliesToAttack(info.SpecialStatIcon) ? icon : info.Attack.ToString();

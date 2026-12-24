@@ -85,7 +85,7 @@ internal static class Menu
             regionNumber = SavedRun.regionTier + 1,
             candles = SavedRun.playerLives,
             teeth = SavedRun.currency,
-            deck = SavedRun.playerDeck.Cards.Select(Cards.Name).ToArray(),
+            deck = SavedRun.playerDeck.Cards.Select(Cards.DeckName).ToArray(),
         };
         return menu;
     }
