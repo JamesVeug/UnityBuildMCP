@@ -79,6 +79,12 @@ A plugin can add tools without referencing this one: it declares `RegisterContro
 
 `game_launch {"instance": 2}` starts a second copy with its own BepInEx folder, save and port (8796). `game_select_instance` switches between them.
 
+## Known problems
+
+- **The game sometimes acts without a tool call.** Seen on 2026-12-24 with instance 2, at speed 6 with mods: turns ended, one battle was played on to its end, and the player stood up from the table (`phase: FirstPerson3D`, "not at the table"). The cause is not confirmed. The likely one is the keyboard: the game stands up on the key for down or for looking down, the harness keeps it running in the background, and keys typed in another window may reach it. When a move is refused because the game is somewhere else, read `game_status`. From "not at the table", `menu_open` and `run_continue` lead back to the map.
+- **Stimpack (StarCraft Core 1.4.0) can never be activated.** The fault is in the mod: `ActivatedStimpackAbility.CanActivate()` asks for `tempMod != null`, and only `Activate()` sets it. `cannotActivate` then says "it can do nothing now", also with enough health and bones. The check should probably be `tempMod == null`.
+- **An activated sigil that costs energy has not been tried in the game.** None was found in the mods at hand. Sigils that cost bones or blood, take a target or trade a pelt have been.
+
 ## AI declaration
 
 This project was written almost entirely by Claude, Anthropic's AI model, working in Claude Code. A person directed the work, chose what to build, and checked the results. Commits Claude helped write carry a `Co-Authored-By: Claude` trailer.
