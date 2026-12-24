@@ -14,6 +14,7 @@ The core on `main` gives every game the same tools. Each game's branch adds tool
 **Any game, from the core**
 - Launch the game and quit it, or several copies at once on different ports, and read each copy's BepInEx log.
 - Take screenshots of the rendered frame, and record frames for a video of a run.
+- Record a video of the game with its own sound, also while its window is covered (needs [ffmpeg](https://ffmpeg.org/)).
 - Read the scene hierarchy: the loaded scenes, an object's children and components, objects found by name or component type.
 - List the UI's buttons and click one by its label or path, through its own `onClick`, waiting until it can be clicked.
 - Press keys as a player would, through Unity's Input System, so a mod's hotkey or a bound action reacts.
@@ -38,11 +39,11 @@ and take a screenshot of what my mod added there.
 ## Branches
 
 - **`main` is the core, with no game in it.** `Core/Control/` holds the plugin's HTTP server and router, main-thread
-  dispatch, JSON helpers, the routes every game serves (`CoreRoutes`: route list, health, screenshots, frame recording, UI
-  buttons, the scene hierarchy, quit), other mods' tools and key input. `Core/Bridge/` holds the MCP server loop, the HTTP calls
-  to the plugin, the game's processes, instances and log, the tool list with its helpers, other mods' tools as MCP tools,
-  BepInEx config edits, and the core's tools. `Core/Control.props` and `Core/Bridge.props` add them to a
-  game's projects. `main` does not build on its own.
+  dispatch, JSON helpers, the routes every game serves (`CoreRoutes`: route list, health, screenshots, frame recording,
+  videos with sound, UI buttons, the scene hierarchy, quit), other mods' tools and key input. `Core/Bridge/` holds the MCP
+  server loop, the HTTP calls to the plugin, the game's processes, instances and log, the tool list with its helpers, other
+  mods' tools as MCP tools, BepInEx config edits, and the core's tools. `Core/Control.props` and `Core/Bridge.props` add them
+  to a game's projects. `main` does not build on its own.
 - **Each game has its own branch, named by the game's full name.** `tales_of_the_shire` (was `TOTS_MCP`) and
   `against_the_storm` (was `ATS_MCP`). Each holds the game's own tools on top of the core: `<Game>_Control/`,
   `<Game>_McpBridge/`, the game's solution and `Directory.Build.props`, and a git-ignored `Decompiled/` folder.
@@ -84,6 +85,7 @@ git worktree add ..\UNITY_BUILD_MCP-against_the_storm against_the_storm
 - **Newtonsoft.Json** (`Newtonsoft.Json.dll` in the game's `Managed` folder). The plugin's JSON uses it. If the game lacks
   it, ship it beside the plugin.
 - **The .NET 9 SDK** to build. The bridge runs on .NET 9.
+- **ffmpeg** with libx264, only for videos (`video_start`): on the `PATH`, or its path in `FFMPEG_PATH`.
 
 ### Steps
 
@@ -244,7 +246,11 @@ Add("player_heal", "Heal the player. Without an amount, heals to full.",
 **3. Per-frame watchers.** Code that must run every frame, such as a scene watcher or an event log, subscribes to
 `MainThread.EachFrame`.
 
-**4. Tools from another mod.** A mod can add tools without referencing the harness. Its plugin class declares this method,
+**4. Marks for cutting a video.** Call `Video.Waits(true)` when the game starts to wait for the agent's next move and
+`Video.Waits(false)` when a move comes. `Core/scripts/cut_video.py` (Python with numpy) then makes a copy of a video without
+the time in between. Without these calls videos work as well, but cannot be cut.
+
+**5. Tools from another mod.** A mod can add tools without referencing the harness. Its plugin class declares this method,
 and the harness finds and calls it once at startup:
 
 ```csharp
@@ -291,6 +297,7 @@ every game branch.
 | Plugin | Unity's, BepInEx's, Newtonsoft.Json's, Unity UI's (`UnityEngine.UI.dll`) and the Input System's (`Unity.InputSystem.dll`) references, the game's Unity version | Each game's project compiles the core against its own; buttons use Unity UI, key input the Input System (optional: `UnityMcpKeyInput`). TextMeshPro labels are read by reflection, so it is optional |
 | Plugin | `CoreRoutes.Register(router, mainThread, name, version)` before the game's routes | The core's routes; a game route registered after it with the same method and path replaces the core's |
 | Plugin | `MainThread.EachFrame` handlers, if any | A game's per-frame watchers, such as a scene watcher or an event log |
+| Plugin | `Video.Waits(bool)` calls, optional | When the game waits for a move, for cutting that time out of a video |
 | Bridge | `UnityMcp.Bridge.GameInfo`: `ServerName`, `ControlName`, `Instructions`, `StateFolder`, `StateEnv` | The MCP server's name and text; the plugin's name in messages; where config changes are remembered |
 | Bridge | `UnityMcp.Bridge.Game` (partial): `ProcessName`, `GamePath`, `BasePort`, `BepInExRoot(int)` | Where the game and each instance's BepInEx are, and which port instance 1 answers on. HTTP, processes and the log are in `GameCore.cs` |
 | Bridge | `static partial void IsForeign(string commandLine, ref bool foreign)` in the same class, optional | True for a copy of the game that is not the harness's: the player's own, where the harness runs from its own folders. No tool then takes it for instance 1 or stops it |

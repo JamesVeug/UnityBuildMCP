@@ -76,5 +76,6 @@ public sealed partial class Tools
             new Prop("folder", "string", $"Where to write the frames (default %TEMP%\\{GameInfo.ServerName}-recording\\<time>)."));
         Add("record_stop", "Stop recording the game's frames; returns the folder and how many frames were written.", _ => Post("/record/stop"));
         Add("record_status", "The frame recording: active, folder, frames written.", _ => Get("/record"));
+        AddVideoTools(); // VideoTools.cs
     }
 }
