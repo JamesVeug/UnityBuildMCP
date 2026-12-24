@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "inscryption": {
+      "command": "dotnet",
+      "args": ["E:\\Git\\InscryptionMCP\\Inscryption_McpBridge\\bin\\Release\\net9.0\\Inscryption_McpBridge.dll"]
+    }
+  }
+}

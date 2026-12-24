@@ -1,0 +1,10 @@
+<Project>
+  <!-- Per-machine paths. Directory.Path.props is git-ignored; create it to override the default:
+       <Project><PropertyGroup><InscryptionPath>D:\...\Inscryption</InscryptionPath></PropertyGroup></Project> -->
+  <Import Project="Directory.Path.props" Condition="Exists('Directory.Path.props')" />
+  <PropertyGroup>
+    <!-- The game folder: the game's assemblies are referenced from it -->
+    <InscryptionPath Condition="'$(InscryptionPath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Inscryption</InscryptionPath>
+    <InscryptionManaged>$(InscryptionPath)\Inscryption_Data\Managed</InscryptionManaged>
+  </PropertyGroup>
+</Project>

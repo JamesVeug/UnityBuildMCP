@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Inscryption_Control/Inscryption_Control.csproj" />
+  <Project Path="Inscryption_McpBridge/Inscryption_McpBridge.csproj" />
+</Solution>

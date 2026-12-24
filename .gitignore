@@ -16,3 +16,6 @@ Directory.Path.props
 
 # A game branch's decompiled game code (copyrighted, never committed)
 Decompiled/
+
+# The game's own BepInEx folder and save, made by the bridge (game_launch)
+Run/

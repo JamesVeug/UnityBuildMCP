@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- In-game half: a BepInEx plugin that serves a localhost HTTP control API from inside Inscryption.
+         Build: dotnet build Inscryption_Control\Inscryption_Control.csproj -c Release
+         The bridge's game_launch copies the build into the harness's own BepInEx folder (Run\); nothing is deployed to a mod manager's profile. -->
+
+    <PropertyGroup>
+        <TargetFramework>net48</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <AssemblyName>Inscryption_Control</AssemblyName>
+        <RootNamespace>Inscryption_Control</RootNamespace>
+        <Description>Debug control server for Inscryption: drive Kaycee's Mod over localhost HTTP</Description>
+        <Version>0.1.0</Version>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <!-- The publicizer's IgnoresAccessChecksToAttribute also exists in MonoMod.Utils; the duplicate is harmless -->
+        <NoWarn>$(NoWarn);CS0436</NoWarn>
+        <!-- The game has Rewired, not Unity's Input System: the core's key input is left out -->
+        <UnityMcpKeyInput>false</UnityMcpKeyInput>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.Core" Version="5.*" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.PluginInfoProps" Version="1.*" PrivateAssets="all" />
+        <PackageReference Include="UnityEngine.Modules" Version="2019.4.24" IncludeAssets="compile" PrivateAssets="all" />
+        <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.0">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
+        <!-- The game has no Newtonsoft.Json.dll: this one is copied beside the plugin -->
+        <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Reference Include="$(InscryptionManaged)/Assembly-CSharp.dll" Publicize="true" Private="false" />
+        <Reference Include="$(InscryptionManaged)/UnityEngine.UI.dll" Private="false" />
+        <Reference Include="$(InscryptionManaged)/Unity.TextMeshPro.dll" Private="false" />
+        <Reference Include="$(InscryptionManaged)/Sirenix.Serialization.dll" Private="false" />
+        <Reference Include="$(InscryptionManaged)/Sirenix.OdinInspector.Attributes.dll" Private="false" />
+    </ItemGroup>
+
+    <!-- The harness core shared by every game (UNITY_BUILD_MCP main) -->
+    <Import Project="../Core/Control.props" />
+
+</Project>
