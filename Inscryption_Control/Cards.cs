@@ -23,7 +23,13 @@ internal sealed class Glossary
 /// <summary>Cards as their faces show them.</summary>
 internal static class Cards
 {
-    public static string Name(CardInfo info) => info == null ? null : Words.Clean(info.DisplayedNameLocalized);
+    public static string Name(CardInfo info) => info == null ? null : IsBoon(info) ? BoonName(info.boon) : Words.Clean(info.DisplayedNameLocalized);
+
+    /// <summary>A boon offered as a card (the bone altar) has no name, cost or numbers.</summary>
+    private static bool IsBoon(CardInfo info) => info.boon != BoonData.Type.None;
+
+    private static string BoonName(BoonData.Type type) =>
+        BoonsUtil.GetData(type) is { } boon && !string.IsNullOrEmpty(boon.displayedName) ? Words.Clean(Localization.Translate(boon.displayedName)) : $"boon: {Words.Split(type.ToString())}";
 
     /// <summary>"2 blood", "4 bones", "free".</summary>
     public static string Cost(CardInfo info)
@@ -134,6 +140,13 @@ internal static class Cards
     /// <summary>A card as such: in the deck, among choices.</summary>
     public static Dictionary<string, object> Describe(CardInfo info, Glossary glossary)
     {
+        if (IsBoon(info))
+        {
+            Dictionary<string, object> boon = new() { ["name"] = Name(info) };
+            Put(boon, "boon", Words.Clean(Localization.Translate(BoonsUtil.GetData(info.boon)?.description ?? "")));
+            return boon;
+        }
+
         Dictionary<string, object> card = new()
         {
             ["name"] = Name(info),
@@ -146,13 +159,14 @@ internal static class Cards
         Put(card, "sigils", Sigils(info.Abilities, glossary));
         Put(card, "tribes", Tribes(info));
         Put(card, "notes", Marks(info));
-        if (info.boon != BoonData.Type.None)
-        {
-            BoonData boon = BoonsUtil.GetData(info.boon);
-            Put(card, "boon", boon == null ? info.boon.ToString() : Words.Clean(Localization.Translate(boon.description)));
-        }
-
         return card;
+    }
+
+    /// <summary>A card in one line.</summary>
+    public static string Line(CardInfo info)
+    {
+        string sigils = string.Join(", ", info.Abilities.Select(SigilName));
+        return $"{Name(info)} {info.Attack}/{info.Health} ({Cost(info)}){(sigils.Length > 0 ? $" [{sigils}]" : "")}";
     }
 
     public static List<Ability> AbilitiesOf(PlayableCard card)
@@ -203,7 +217,7 @@ internal static class Cards
         {
             case ConsumableItemData consumable:
                 string name = ItemName(consumable);
-                glossary?.Add(name, Localization.Translate(consumable.rulebookDescription ?? ""));
+                glossary?.Add(name, Rule(Localization.Translate(consumable.rulebookDescription ?? "")));
                 return new Dictionary<string, object> { ["name"] = name };
             case TotemItemData totem:
                 return Totem(totem.top.prerequisites.tribe, totem.bottom.effectParams.ability, glossary);

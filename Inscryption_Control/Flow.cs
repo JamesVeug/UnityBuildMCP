@@ -89,6 +89,11 @@ internal static class Flow
             return Moment.Wait(phase, "going to the next part of the run");
         }
 
+        if (phase == "Map" && !Run.runIntroCompleted)
+        {
+            return Moment.Wait(phase, "the run's opening: the deck is laid out");
+        }
+
         return phase switch
         {
             "Map" => Map.Moment(),
@@ -98,17 +103,16 @@ internal static class Flow
         };
     }
 
-    /// <summary>Every frame: a new run opens on the deck laid out; looking down goes on to the map. Done once the deck has been there a moment.</summary>
+    /// <summary>
+    /// Every frame: a new run opens on the deck laid out; looking down goes on to the map. Done once the deck has been there a
+    /// moment and nothing is being said. The game unlocks the view for it; at a high speed the last card can be dealt after
+    /// that, which locks it again for good, so a lock that stays is not waited for.
+    /// </summary>
     public static void Update()
     {
-        if (!AtTable || Run == null || Run.runIntroCompleted || Dialogue.WaitingForClick)
-        {
-            s_IntroSince = -1f;
-            return;
-        }
-
         ViewManager views = Singleton<ViewManager>.Instance;
-        if (views == null || views.CurrentView != View.MapDeckReview || views.Controller.LockState != ViewLockState.Unlocked)
+        TextDisplayer text = Singleton<TextDisplayer>.Instance;
+        if (!AtTable || Run == null || Run.runIntroCompleted || views == null || views.CurrentView != View.MapDeckReview || text == null || text.PlayingEvent || text.Displaying)
         {
             s_IntroSince = -1f;
             return;
@@ -118,7 +122,7 @@ internal static class Flow
         {
             s_IntroSince = Time.time;
         }
-        else if (Time.time - s_IntroSince > 2f)
+        else if (Time.time - s_IntroSince > (views.Controller.LockState == ViewLockState.Unlocked ? 2f : 6f))
         {
             s_IntroSince = -1f;
             views.SwitchToView(View.MapDefault);
@@ -171,6 +175,7 @@ internal static class Flow
                     waited = Json.R(Time.unscaledTime - start),
                     said = said.Length > 0 ? said : null,
                     lastLine = Dialogue.LastId,
+                    deckChange = ready || timeout == 0 ? State.DeckChange() : null, // timeout 0: before a move, to compare with
                     state,
                 });
             }

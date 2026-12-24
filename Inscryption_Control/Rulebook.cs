@@ -24,7 +24,7 @@ internal static class Rulebook
 
         foreach (ConsumableItemData item in ItemsUtil.AllConsumables.Where(i => i.rulebookCategory == AbilityMetaCategory.Part1Rulebook && !string.IsNullOrEmpty(i.rulebookName)))
         {
-            entries.Add(("item", Cards.ItemName(item), Localization.Translate(item.rulebookDescription)));
+            entries.Add(("item", Cards.ItemName(item), Cards.Rule(Localization.Translate(item.rulebookDescription ?? ""))));
         }
 
         foreach (BoonData boon in ScriptableObjectLoader<BoonData>.AllData.Where(b => !string.IsNullOrEmpty(b.displayedName)))

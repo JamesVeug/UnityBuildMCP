@@ -150,9 +150,9 @@ internal static class Events
         foreach (MainInputInteractable target in targets.OrderBy(t => Order(t, roles)).ThenBy(t => t.transform.position.x).ThenBy(t => t.GetInstanceID()))
         {
             roles.TryGetValue(target, out Role role);
-            if (role == null && !InSight(target))
+            if (role == null && !Belongs(target))
             {
-                continue; // elsewhere in the cabin
+                continue;
             }
 
             Choice choice = Name(target, role, glossary);
@@ -164,6 +164,13 @@ internal static class Events
 
         return choices;
     }
+
+    /// <summary>
+    /// Whether something no event names is part of this one. The game's own events make only cards and items on the fly; the
+    /// rest is scenery (the trapper's loose teeth, the cabin's figurines). A mod's event may use anything that is in sight.
+    /// </summary>
+    private static bool Belongs(MainInputInteractable target) =>
+        target is SelectableCard or SelectableItemSlot || (s_Event != null && s_Event.GetType().Assembly != typeof(SpecialNodeData).Assembly && InSight(target));
 
     private static bool InSight(MainInputInteractable target)
     {
@@ -212,7 +219,7 @@ internal static class Events
         {
             "rerollInteractable" => "the clover: replace all the cards, once",
             "retrieveCardInteractable" => "pull the card away from the fire",
-            "purchaseKnifeInteractable" => "buy the trapper's knife for 7 teeth",
+            "purchaseKnifeInteractable" => $"buy the trapper's knife (an item) for 7 teeth{Short(7)}",
             "returnToInventoryInteractable" => "put the totem pieces back",
             _ => Words.Split(target.name.Replace("(Clone)", "")),
         };
@@ -221,6 +228,7 @@ internal static class Events
             "rerollInteractable" => "reroll",
             "retrieveCardInteractable" => "leave",
             "returnToInventoryInteractable" => "back",
+            "purchaseKnifeInteractable" => "buy",
             _ => "other",
         }, label, target);
     }
@@ -266,14 +274,16 @@ internal static class Events
     private static Choice ItemChoice(SelectableItemSlot slot, Role role, Glossary glossary)
     {
         Dictionary<string, object> item = Cards.Item(slot.Item.Data, glossary);
-        string name = slot.Item.Data is TotemItemData ? "the finished totem" : (string)item["name"];
+        string name = slot.Item.Data is TotemItemData ? $"the totem ({item["tribe"]} cards get {item["gives"]})" : (string)item["name"];
         return role?.Field switch
         {
-            "completeTotemSlot" => Choice.Click("confirm", "keep this totem", slot, new Dictionary<string, object> { ["item"] = item }),
+            "completeTotemSlot" => Choice.Click("confirm", $"keep {name}", slot),
             "inventorySlots" => Choice.Click("totem piece", $"use {name}", slot),
             _ => Choice.Click("item", $"take {name}", slot),
         };
     }
+
+    private static string Short(int price) => Flow.Run.currency < price ? $" (you have {Flow.Run.currency})" : "";
 
     private static Choice CardOf(SelectableCard card, Role role, Glossary glossary)
     {
@@ -281,7 +291,7 @@ internal static class Events
         {
             case BuyPeltsSequencer trapper when role.Field == "peltsForSale":
                 int price = trapper.PeltPrices[Mathf.Clamp(role.Index, 0, 2)];
-                return Choice.Click("buy", $"buy {Cards.Name(card.Info)} for {price} teeth", card);
+                return Choice.Click("buy", $"buy {Cards.Name(card.Info)} for {price} teeth{Short(price)}", card);
             case BoulderChoiceSequencer when card.Info != null && card.Info.name == "Boulder":
                 return Choice.Click("boulder", $"boulder {role.Index + 1}", card);
             case DeckTrialSequencer trials when role.Index < trials.trialChoices.Count:

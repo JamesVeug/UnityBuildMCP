@@ -60,9 +60,51 @@ internal static class State
         return state;
     }
 
+    private static RunState s_DeckOf;
+    private static List<string> s_Deck;
+
+    /// <summary>The cards that joined, left or changed in the deck since the last call; null when none did.</summary>
+    public static object DeckChange()
+    {
+        RunState run = Flow.AtTable ? Flow.Run : null;
+        if (run?.playerDeck == null)
+        {
+            return null;
+        }
+
+        List<string> before = ReferenceEquals(s_DeckOf, run) ? s_Deck : null;
+        List<string> now = run.playerDeck.Cards.Select(Cards.Line).ToList();
+        s_DeckOf = run;
+        s_Deck = now;
+        if (before == null)
+        {
+            return null;
+        }
+
+        List<string> added = Without(now, before);
+        List<string> gone = Without(before, now);
+        if (added.Count + gone.Count == 0)
+        {
+            return null;
+        }
+
+        Dictionary<string, object> change = new();
+        Cards.Put(change, "added", added.Count > 0 ? added : null);
+        Cards.Put(change, "gone", gone.Count > 0 ? gone : null);
+        return change;
+    }
+
+    private static List<string> Without(List<string> cards, List<string> others)
+    {
+        List<string> left = new(cards);
+        others.ForEach(c => left.Remove(c));
+        return left;
+    }
+
     /// <summary>What to do next, by tool name.</summary>
     public static string Hint(Flow.Moment now) => now.Awaiting switch
     {
+        "menu" when Menu.AtRunEnd => "the run is over, menu.text says how it went: menu_click back (after a loss also retry), or run_start",
         "menu" => "run_start or run_continue; menu_click for the rest",
         "path" => "map_go to one of map.choices",
         "draw" => "battle_draw from the deck or the squirrels",

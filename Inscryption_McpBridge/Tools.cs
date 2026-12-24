@@ -19,12 +19,12 @@ public sealed partial class Tools
             "mod manager profile and save file are not touched. Without `plugins` the game runs unmodded.",
             Launch,
             new Prop("plugins", "array", "Plugins of the player's mod manager profile to run with, by folder name or a part of it that fits only one (what they depend on comes along); " +
-                                         "[\"all\"] for every one. Default: none, vanilla. Takes effect when the game starts."),
+                                         "[\"all\"] for every one that is switched on in the mod manager. Default: none, vanilla. Takes effect when the game starts."),
             instanceProp,
             new Prop("wait", "boolean", "Wait for the menu (default true)."),
             new Prop("timeout", "number", "Seconds to wait (default 180)."),
             new Prop("arguments", "string", "Extra command-line arguments for the game."));
-        Add("game_plugins", "The plugins in the player's mod manager profile, which game_launch {plugins} can run with.", _ => Task.FromResult(Text(string.Join("\n", m_Game.ProfilePlugins()))));
+        Add("game_plugins", "The plugins in the player's mod manager profile, which game_launch {plugins} can run with.", _ => Task.FromResult(Text(string.Join("\n", m_Game.ProfilePlugins().Select(p => m_Game.IsOff(p) ? $"{p} (off in the mod manager; game_launch can run with it all the same)" : p)))));
         Add("game_quit", "Quit the game: back to the menu, which keeps a run in progress as it was on arrival at the map (a battle or event in progress starts over), then close it. " +
                          "With force, kill it if it has not exited after 20 seconds.", Quit,
             instanceProp,
@@ -176,6 +176,11 @@ public sealed partial class Tools
         if (answer?["said"] is { } said)
         {
             result["said"] = said.DeepClone();
+        }
+
+        if (answer?["deckChange"] is { } deckChange)
+        {
+            result["deckChange"] = deckChange.DeepClone();
         }
 
         if (answer?["ready"]?.GetValue<bool>() != true)

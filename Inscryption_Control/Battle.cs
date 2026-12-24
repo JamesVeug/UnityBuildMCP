@@ -170,6 +170,7 @@ internal static class Battle
             Cards.Put(column, "queued", queued == null ? null : Cards.Describe(queued, glossary, cost: false));
             Cards.Put(column, "opponent", opposite == null || opposite.Card == null ? null : Cards.Describe(opposite.Card, glossary, cost: false));
             Cards.Put(column, "yours", slot.Card == null ? null : Cards.Describe(slot.Card, glossary, cost: false));
+            Cards.Put(column, "cannonAimedAt", CannonAim(slot, opposite));
             return column;
         }).ToArray();
 
@@ -232,6 +233,18 @@ internal static class Battle
         }
 
         return about;
+    }
+
+    /// <summary>The Royal's cannons: the marks on the slots they fire at after this turn.</summary>
+    private static string CannonAim(CardSlot yours, CardSlot opposite)
+    {
+        if (Singleton<TurnManager>.Instance.SpecialSequencer is not PirateSkullBattleSequencer { targetIcons.Count: > 0 } cannons)
+        {
+            return null;
+        }
+
+        string[] aimed = new[] { cannons.cannonTargetSlots.Contains(yours) ? "yours" : null, cannons.cannonTargetSlots.Contains(opposite) ? "opponent" : null }.Where(a => a != null).ToArray();
+        return aimed.Length > 0 ? string.Join(" and ", aimed) : null;
     }
 
     private static string WhyNotPlayable(PlayableCard card)

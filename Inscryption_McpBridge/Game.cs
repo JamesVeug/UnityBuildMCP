@@ -185,6 +185,31 @@ public sealed partial class Game
             : [];
     }
 
+    /// <summary>The mod manager switches a mod off by adding .old to the names of its files.</summary>
+    private const string OffSuffix = ".old";
+
+    public bool IsOff(string name)
+    {
+        string folder = Path.Combine(ProfilePath, "BepInEx", "plugins", name);
+        return Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*" + OffSuffix, SearchOption.AllDirectories).Any();
+    }
+
+    /// <summary>A mod that is switched off cannot be linked: it is copied with its files' own names, and the profile stays as it is.</summary>
+    private static void CopySwitchedOn(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(target, CopyMarker), "A copy of a mod that is switched off in the mod manager, made by the harness's game_launch and removed by the next one.");
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string name = Path.GetRelativePath(source, file);
+            string copy = Path.Combine(target, name.EndsWith(OffSuffix, StringComparison.OrdinalIgnoreCase) ? name[..^OffSuffix.Length] : name);
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy, overwrite: true);
+        }
+    }
+
+    private const string CopyMarker = "copied-by-harness.txt";
+
     /// <summary>Links the named plugins, and what their Thunderstore manifests depend on, where the profile has it: in plugins, patchers and monomod.</summary>
     private string LinkPlugins(string root, string profile, IReadOnlyList<string> wanted)
     {
@@ -200,7 +225,7 @@ public sealed partial class Game
         }
 
         List<string> available = ProfilePlugins();
-        Queue<string> open = new(wanted.Contains("all", StringComparer.OrdinalIgnoreCase) ? available : wanted.Select(w => FindPlugin(available, w)));
+        Queue<string> open = new(wanted.Contains("all", StringComparer.OrdinalIgnoreCase) ? available.Where(a => !IsOff(a)) : wanted.Select(w => FindPlugin(available, w)));
         SortedSet<string> linked = new(StringComparer.OrdinalIgnoreCase);
         List<string> missing = new();
         while (open.TryDequeue(out string? name))
@@ -217,7 +242,14 @@ public sealed partial class Game
                 if (Directory.Exists(source))
                 {
                     MarkLinks(Path.Combine(root, kind));
-                    CreateJunction(link, source);
+                    if (IsOff(name))
+                    {
+                        CopySwitchedOn(source, link);
+                    }
+                    else
+                    {
+                        CreateJunction(link, source);
+                    }
                 }
                 else if (File.Exists(source))
                 {
@@ -226,7 +258,8 @@ public sealed partial class Game
                 }
             }
 
-            foreach (string dependency in Dependencies(Path.Combine(profile, "plugins", name, "manifest.json")))
+            string manifest = Path.Combine(profile, "plugins", name, "manifest.json");
+            foreach (string dependency in Dependencies(File.Exists(manifest) ? manifest : manifest + OffSuffix))
             {
                 if (kinds.Any(k => Directory.Exists(Path.Combine(profile, k, dependency))))
                 {
@@ -249,7 +282,7 @@ public sealed partial class Game
             }
         }
 
-        return $"plugins: {string.Join(", ", linked)}" + (missing.Count > 0 ? $"; not in the profile: {string.Join(", ", missing.Distinct())}" : "");
+        return $"plugins: {string.Join(", ", linked.Select(n => IsOff(n) ? $"{n} (off in the mod manager, on here)" : n))}" + (missing.Count > 0 ? $"; not in the profile: {string.Join(", ", missing.Distinct())}" : "");
     }
 
     private static string FindPlugin(List<string> available, string wanted)
@@ -291,7 +324,7 @@ public sealed partial class Game
         }
     }
 
-    /// <summary>Removes the links and copied files of an earlier launch: links only, never their targets.</summary>
+    /// <summary>Removes the links and copies of an earlier launch; of a link only itself, never its target.</summary>
     private static void ClearLinks(string folder)
     {
         if (!File.Exists(Path.Combine(folder, LinksMarker)))
@@ -304,6 +337,10 @@ public sealed partial class Game
             if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 directory.Delete();
+            }
+            else if (File.Exists(Path.Combine(directory.FullName, CopyMarker)))
+            {
+                directory.Delete(recursive: true);
             }
         }
 

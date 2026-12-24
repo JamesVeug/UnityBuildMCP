@@ -165,6 +165,7 @@ internal static class TestAids
             yield break;
         }
 
+        bool another = win && Singleton<TurnManager>.Instance.Opponent is Part1BossOpponent { NumLives: > 1 };
         LifeManager life = Singleton<LifeManager>.Instance;
         int damage = win ? 5 - life.Balance : 5 + life.Balance;
         yield return life.ShowDamageSequence(damage, damage, toPlayer: !win);
@@ -178,7 +179,7 @@ internal static class TestAids
             // The scales alone ended it
         }
 
-        respond(HttpResponse.Json(new { done = $"TEST AID: tipped the scales to {(win ? "win" : "lose")}" + (win ? "; a boss with another candle goes on to its next phase" : "") }));
+        respond(HttpResponse.Json(new { done = $"TEST AID: tipped the scales to {(win ? "win" : "lose")}" + (another ? "; the boss has another candle, so its next phase follows" : "") }));
     }
 
     // ---- events ----

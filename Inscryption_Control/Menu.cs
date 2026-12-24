@@ -19,14 +19,32 @@ internal static class Menu
 
     // ---- state ----
 
+    /// <summary>The menu opens on the run's end without making it its current screen.</summary>
+    public static bool AtRunEnd => Flow.InMenu && Screens.runEndScreen.activeInHierarchy;
+
+    private static string ScreenName => AtRunEnd ? nameof(AscensionMenuScreens.Screen.RunEnd) : Screens.CurrentScreen.ToString();
+
+    private static void ToStart()
+    {
+        if (ScreenName != nameof(AscensionMenuScreens.Screen.Start))
+        {
+            Screens.SwitchToScreen(AscensionMenuScreens.Screen.Start);
+        }
+    }
+
     private static List<MainInputInteractable> Clickable() => UnityEngine.Object.FindObjectsOfType<MainInputInteractable>()
         .Where(t => Clicks.CanClick(t) && (t.CursorSelectStarted != null || t.CursorSelectEnded != null || t is AscensionMenuBackButton or AscensionIconInteractable))
+        .Where(t => t is not AscensionMenuBackButton || t.GetComponents<MainInputInteractable>().Length == 1) // the retry button carries a second one
         .OrderByDescending(t => Mathf.Round(t.transform.position.y * 10f)).ThenBy(t => t.transform.position.x).ToList();
 
     private static string Label(MainInputInteractable target)
     {
         switch (target)
         {
+            case AscensionMenuBackButton:
+                return "back";
+            case not null when target.name == "RetryButton":
+                return "retry with the same deck and challenges";
             case AscensionStarterDeckIcon deck:
                 return deck.Unlocked ? $"starter deck: {DeckName(deck.Info)}" : "starter deck: locked";
             case AscensionIconInteractable icon when icon.Info != null:
@@ -46,7 +64,7 @@ internal static class Menu
         }
 
         int count = Clickable().Count;
-        return count == 0 ? Flow.Moment.Wait("Menu", "the screen is opening") : Flow.Moment.Decide("Menu", "menu", $"{Screens.CurrentScreen}/{count}");
+        return count == 0 ? Flow.Moment.Wait("Menu", "the screen is opening") : Flow.Moment.Decide("Menu", "menu", $"{ScreenName}/{count}");
     }
 
     public static Dictionary<string, object> Describe(Glossary _)
@@ -56,7 +74,7 @@ internal static class Menu
         HashSet<PixelText> onButtons = new(clickable.SelectMany(c => c.GetComponentsInChildren<PixelText>()));
         Dictionary<string, object> menu = new()
         {
-            ["screen"] = Screens.CurrentScreen.ToString(),
+            ["screen"] = ScreenName,
             ["options"] = clickable.Select(Label).ToArray(),
             ["text"] = UnityEngine.Object.FindObjectsOfType<PixelText>().Where(t => !onButtons.Contains(t) && t.isActiveAndEnabled)
                 .OrderByDescending(t => t.transform.position.y).Select(t => Words.Clean(t.Text)).Where(t => !string.IsNullOrEmpty(t) && t.Trim('-', ' ').Length > 0).Distinct().Take(40).ToArray(),
@@ -250,11 +268,7 @@ internal static class Menu
             }
         }
 
-        if (Screens.CurrentScreen != AscensionMenuScreens.Screen.Start)
-        {
-            Screens.SwitchToScreen(AscensionMenuScreens.Screen.Start);
-        }
-
+        ToStart();
         bool confirm = SavedRun != null;
         yield return Step(AscensionMenuScreens.Screen.Start, () => start.newRunText, "new run");
         if (confirm)
@@ -315,10 +329,7 @@ internal static class Menu
             }
 
             start = Screens.startScreen.GetComponentInChildren<AscensionStartScreen>(true);
-            if (Screens.CurrentScreen != AscensionMenuScreens.Screen.Start)
-            {
-                Screens.SwitchToScreen(AscensionMenuScreens.Screen.Start);
-            }
+            ToStart();
         }
         catch (ApiException e)
         {
@@ -353,7 +364,8 @@ internal static class Menu
         string names = string.Join(", ", unlocked.Select(d => DeckName(d.Info)));
         return string.IsNullOrEmpty(wanted)
             ? unlocked.FirstOrDefault() ?? throw new ApiException(409, "no starter deck is unlocked")
-            : unlocked.Find(d => Is(wanted, d.Info.name, d.Info.title, DeckName(d.Info))) ?? throw new ApiException(404, $"no unlocked starter deck '{wanted}'. Unlocked: {names}");
+            : unlocked.Find(d => Is(wanted, d.Info.name, d.Info.title, DeckName(d.Info))) ??
+              (unlocked.Count(d => Words.Key(DeckName(d.Info)).Contains(Words.Key(wanted))) == 1 ? unlocked.Find(d => Words.Key(DeckName(d.Info)).Contains(Words.Key(wanted))) : null) ?? throw new ApiException(404, $"no unlocked starter deck '{wanted}'. Unlocked: {names}");
     }
 
     private static List<AscensionIconInteractable> FindChallenges(HttpRequest request)
