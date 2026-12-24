@@ -8,6 +8,9 @@ using Object = UnityEngine.Object;
 
 namespace UnityMcp.Control;
 
+// Inside the namespace, so that it wins over a type of the game that is also called Button and has no namespace
+using Button = UnityEngine.UI.Button;
+
 /// <summary>
 /// Unity UI buttons found by their label or hierarchy path and clicked through their own <c>onClick</c>, as a player's click
 /// would. A label is read from a TextMeshPro text under the button when the game has TextMeshPro (found by reflection, so the

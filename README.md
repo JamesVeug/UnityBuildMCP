@@ -77,7 +77,9 @@ git worktree add ..\UNITY_BUILD_MCP-against_the_storm against_the_storm
 
 - **A Mono build of Unity.** The plugin targets .NET Framework 4.8 under BepInEx 5. IL2CPP games are not supported.
 - **BepInEx 5** installed for the game, in its folder or a mod manager's profile.
-- **Unity's Input System** (`Unity.InputSystem.dll` in the game's `Managed` folder). The core's key input uses it.
+- **Unity's Input System** (`Unity.InputSystem.dll` in the game's `Managed` folder), for the core's key input. A game
+  without it sets `<UnityMcpKeyInput>false</UnityMcpKeyInput>` in its plugin project, above the import of
+  `Core/Control.props`, and ends its `Tools` constructor with `AddCoreTools(keyInput: false)`.
 - **Unity UI** (`UnityEngine.UI.dll` in the game's `Managed` folder). The core's button tools use it.
 - **Newtonsoft.Json** (`Newtonsoft.Json.dll` in the game's `Managed` folder). The plugin's JSON uses it. If the game lacks
   it, ship it beside the plugin.
@@ -286,12 +288,13 @@ every game branch.
 | Side | The core expects | Why |
 |---|---|---|
 | Plugin | `UnityMcp.Control.ControlPlugin` with a static `Log` (BepInEx `ManualLogSource`) | The core logs through it |
-| Plugin | Unity's, BepInEx's, Newtonsoft.Json's, Unity UI's (`UnityEngine.UI.dll`) and the Input System's (`Unity.InputSystem.dll`) references, the game's Unity version | Each game's project compiles the core against its own; buttons use Unity UI, key input the Input System. TextMeshPro labels are read by reflection, so it is optional |
+| Plugin | Unity's, BepInEx's, Newtonsoft.Json's, Unity UI's (`UnityEngine.UI.dll`) and the Input System's (`Unity.InputSystem.dll`) references, the game's Unity version | Each game's project compiles the core against its own; buttons use Unity UI, key input the Input System (optional: `UnityMcpKeyInput`). TextMeshPro labels are read by reflection, so it is optional |
 | Plugin | `CoreRoutes.Register(router, mainThread, name, version)` before the game's routes | The core's routes; a game route registered after it with the same method and path replaces the core's |
 | Plugin | `MainThread.EachFrame` handlers, if any | A game's per-frame watchers, such as a scene watcher or an event log |
 | Bridge | `UnityMcp.Bridge.GameInfo`: `ServerName`, `ControlName`, `Instructions`, `StateFolder`, `StateEnv` | The MCP server's name and text; the plugin's name in messages; where config changes are remembered |
 | Bridge | `UnityMcp.Bridge.Game` (partial): `ProcessName`, `GamePath`, `BasePort`, `BepInExRoot(int)` | Where the game and each instance's BepInEx are, and which port instance 1 answers on. HTTP, processes and the log are in `GameCore.cs` |
-| Bridge | `UnityMcp.Bridge.Tools` (partial): a constructor that sets `m_Game` and `Mods`, adds the game's tools and ends with `AddCoreTools()` | The game's tool list. Dispatch, the helpers (`Add`, `Prop`, `Get`, `Post`, `Pick`...) and the generic tools' code are in `ToolsCore.cs`; the core's own tools are in `CoreTools.cs` |
+| Bridge | `static partial void IsForeign(string commandLine, ref bool foreign)` in the same class, optional | True for a copy of the game that is not the harness's: the player's own, where the harness runs from its own folders. No tool then takes it for instance 1 or stops it |
+| Bridge | `UnityMcp.Bridge.Tools` (partial): a constructor that sets `m_Game` and `Mods`, adds the game's tools and ends with `AddCoreTools()` (`keyInput: false` without the Input System) | The game's tool list. Dispatch, the helpers (`Add`, `Prop`, `Get`, `Post`, `Pick`...) and the generic tools' code are in `ToolsCore.cs`; the core's own tools are in `CoreTools.cs` |
 
 What differs per game beyond that stays on the game's branch: launching (Steam's launch environment, a mod manager's
 profile), preparing extra instances, ports, the input system's wrappers, UniTask's version.

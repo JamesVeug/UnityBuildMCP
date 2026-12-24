@@ -10,8 +10,9 @@ namespace UnityMcp.Control;
 /// <summary>
 /// Keyboard keys pressed as a player would, through Unity's Input System: the key goes down as a queued state event (so code
 /// reading <c>Keyboard.current[key].wasPressedThisFrame</c>, <c>isPressed</c> or an Input Action bound to it sees a real press)
-/// and comes up again after a few frames. Every game the harness serves runs on the Input System. A copy with no keyboard
-/// (batch mode) gets a virtual one. Core route, registered by <see cref="Router"/> itself: <c>POST /input/key</c>.
+/// and comes up again after a few frames. A game without the Input System leaves this file out
+/// (<c>UnityMcpKeyInput</c> in Control.props). A copy with no keyboard (batch mode) gets a virtual one. Core route,
+/// registered by <see cref="Router"/> itself: <c>POST /input/key</c>.
 /// </summary>
 public static class KeyInput
 {

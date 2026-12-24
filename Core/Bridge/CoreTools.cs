@@ -8,19 +8,24 @@ namespace UnityMcp.Bridge;
 /// </summary>
 public sealed partial class Tools
 {
-    private void AddCoreTools()
+    /// <param name="keyInput">False for a game without Unity's Input System, whose plugin is built without key input
+    /// (<c>UnityMcpKeyInput</c> in Control.props): <c>key_press</c> is then not listed.</param>
+    private void AddCoreTools(bool keyInput = true)
     {
         // ---- input ----
-        Add("key_press",
-            "Press a keyboard key in the game as a player would, through Unity's Input System (the control plugin's POST /input/key): " +
-            "the key goes down on the next frame and comes up after `frames` frames, so a mod's hotkey (wasPressedThisFrame) or an " +
-            "action bound to the key reacts. Key names are UnityEngine.InputSystem.Key's: F8, Enter, Escape, Space, A, Digit1, LeftArrow...",
-            args => Post("/input/key", Pick(args, "key", "frames", "shift", "ctrl", "alt")),
-            new Prop("key", "string", "The key, e.g. F8.", Required: true),
-            new Prop("frames", "integer", "Frames to hold it (default 2)."),
-            new Prop("shift", "boolean", "Hold Shift with it."),
-            new Prop("ctrl", "boolean", "Hold Ctrl with it."),
-            new Prop("alt", "boolean", "Hold Alt with it."));
+        if (keyInput)
+        {
+            Add("key_press",
+                "Press a keyboard key in the game as a player would, through Unity's Input System (the control plugin's POST /input/key): " +
+                "the key goes down on the next frame and comes up after `frames` frames, so a mod's hotkey (wasPressedThisFrame) or an " +
+                "action bound to the key reacts. Key names are UnityEngine.InputSystem.Key's: F8, Enter, Escape, Space, A, Digit1, LeftArrow...",
+                args => Post("/input/key", Pick(args, "key", "frames", "shift", "ctrl", "alt")),
+                new Prop("key", "string", "The key, e.g. F8.", Required: true),
+                new Prop("frames", "integer", "Frames to hold it (default 2)."),
+                new Prop("shift", "boolean", "Hold Shift with it."),
+                new Prop("ctrl", "boolean", "Hold Ctrl with it."),
+                new Prop("alt", "boolean", "Hold Alt with it."));
+        }
 
         // ---- UI ----
         Add("ui_list_buttons", "Active UI buttons with their labels, interactable flags and hierarchy paths. A busy screen has hundreds: filter with `text`.",

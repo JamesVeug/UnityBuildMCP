@@ -496,7 +496,14 @@ public sealed partial class Tools
         ["content"] = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = text } },
     };
 
-    private static JsonObject Json(JsonNode? value) => Text(value?.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) ?? "null");
+    /// <summary>Indented, with quotes and other scripts' letters as they are: the reader is a model, not a web page.</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions s_Readable = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private static JsonObject Json(JsonNode? value) => Text(value?.ToJsonString(s_Readable) ?? "null");
 
     private static JsonObject Error(string message)
     {

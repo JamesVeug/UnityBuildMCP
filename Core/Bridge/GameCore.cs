@@ -181,7 +181,7 @@ public sealed partial class Game
 
     /// <summary>
     /// Which instance a game process belongs to: n when its command line points Doorstop at BepInEx_Pn, else 1.
-    /// Null when the process has gone or cannot be read.
+    /// Null when the process has gone or cannot be read, or is none of the harness's (<see cref="IsForeign"/>).
     /// </summary>
     public static int? InstanceOf(int processId)
     {
@@ -191,9 +191,22 @@ public sealed partial class Game
             return null;
         }
 
+        bool foreign = false;
+        IsForeign(commandLine, ref foreign);
+        if (foreign)
+        {
+            return null;
+        }
+
         Match match = InstanceFolder().Match(commandLine);
         return match.Success ? int.Parse(match.Groups[1].Value) : 1;
     }
+
+    /// <summary>
+    /// A game's own seam, optional: true for a copy of the game the harness has nothing to do with (the player's own, started
+    /// from its mod manager, where the harness runs from folders of its own), so no tool takes it for instance 1 or stops it.
+    /// </summary>
+    static partial void IsForeign(string commandLine, ref bool foreign);
 
     [GeneratedRegex(@"BepInEx_P(\d+)[\\/]", RegexOptions.IgnoreCase)]
     private static partial Regex InstanceFolder();

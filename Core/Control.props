@@ -2,7 +2,14 @@
   <!-- The core of the game's control plugin (UNITY_BUILD_MCP main), compiled into a game branch's <Game>_Control project.
        The game's project supplies Unity's and BepInEx's references and a ControlPlugin class with a static Log in
        namespace UnityMcp.Control. -->
+  <!-- Key input uses Unity's Input System (Unity.InputSystem.dll). A game without it sets UnityMcpKeyInput to false in its
+       project, above this import: KeyInput.cs is then left out, and with it the route POST /input/key. -->
+  <PropertyGroup>
+    <UnityMcpKeyInput Condition="'$(UnityMcpKeyInput)' == ''">true</UnityMcpKeyInput>
+    <DefineConstants Condition="'$(UnityMcpKeyInput)' == 'true'">$(DefineConstants);UNITYMCP_KEY_INPUT</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)Control\**\*.cs" />
+    <Compile Remove="$(MSBuildThisFileDirectory)Control\KeyInput.cs" Condition="'$(UnityMcpKeyInput)' != 'true'" />
   </ItemGroup>
 </Project>
