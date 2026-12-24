@@ -139,7 +139,7 @@ These come with cards that Kaycee's Mod unlocks later, and are in the `rulebook`
 | Bone Digger | 1 bone at the end of each of your turns. | The bones are **yours**. |
 | Brood Parasite | **Puts an egg on Leshy's side**, if the slot opposite is empty: it blocks your card, and one in ten is a Raven Egg. | The egg lands on your side. |
 | Double Strike | Strikes twice in front. If the first kills the blocker, the second hits Leshy. | A weak blocker stops only the first strike. |
-| Finical Hatchling | Hatches when drawn, if the deck has power 1 to 5, health 1 to 5 and all five tribes. | - |
+| Finical Hatchling | Hatches when drawn, if the deck has power 1 to 5, health 1 to 5 and all five tribes. The stones move it to another card, which then hatches too and keeps the power and health it was given. | - |
 | Morsel | Sacrificed, it adds its power and health to the card it pays for, for this battle. | - |
 | Rampager | Moves after striking and swaps places with a card in the way. | Changes which of his cards stands opposite yours. |
 | Scavenger | Each of Leshy's dead gives you a bone. | The same: the bones are **yours**. |
@@ -162,7 +162,7 @@ Not worth it: Waterborne or Sprinter on a card that should hold a slot, Annoying
 | Angler (2 candles) | Hooks one of your cards over to his side. In the second phase he puts Bait Buckets opposite your cards, and a broken bucket becomes a Great White (4/2, submerged in your turn). |
 | Trapper (2 candles) | Traps in the first phase. In the second he offers cards for your pelts (`battle_choose`): bring some, or face the cards you did not buy. |
 | Leshy (3 candles) | He changes masks, and with a mask comes that boss's trick. The Prospector's mask turned a whole board to gold and lost a run. The second phase brings death cards and Grand Firs that block fliers, the third the moon. Keep a card in hand that you can still pay for. |
-| Royal (instead of Leshy, with his challenge) | Cannons: `cannonAimedAt` in a slot shows where the next shot lands. |
+| Royal (instead of Leshy, with his challenge; 3 candles) | Phases one and two: two Mole Seamen (1/8, Burrower and Mighty Leap) catch strikes on empty slots, fliers too. Cannons from your second turn on: `cannonAimedAt` in a slot shows where the next shot lands, a turn later. Phase two gives you four rodents. Phase three: a ship over all four slots, 2/80 with Mighty Leap and Omni Strike. **Magickal Bleach takes its Mighty Leap, and fliers pass it.** |
 
 ## Runs played
 
@@ -170,6 +170,7 @@ Not worth it: Waterborne or Sprinter on a card that should hold a slot, Annoying
 |---|---|---|
 | 2026-12-24 | Vanilla deck, no challenges, no test aids, speed 4 | Three bosses beaten, lost to Leshy in his second phase |
 | 2026-12-24 | One True God deck, everything unlocked (`menu_unlock_all`), no mods, no challenges, no test aids, speed 1, filmed | **Won**, no candle lost, 40 minutes |
+| 2026-12-24 | Eggs deck, everything unlocked, no mods, five challenges (Smaller Backpack, Pricey Pelts, No Hook, No Clover, Final Boss), no test aids, speed 1, filmed | **Won** against Royal, no candle lost, 34 minutes |
 
 What the One True God run taught:
 
@@ -179,5 +180,14 @@ What the One True God run taught:
 - **Against the Prospector keep three things for the second candle:** the best card, a Squirrel to pay for it, and one empty slot. Gold fills every slot in which you had a card.
 - The hard battles were those in which Mantis God came late or not at all. A deck grows with every card choice on the way, so take cards that cost one blood or find another card, and keep Magpie's Glass for Leshy.
 - Spend an item as soon as it saves a candle. The pack was filled again at the next backpack.
+
+What the Eggs run taught ([plan 8](STRATEGIES.md#8-hydra) has the steps):
+
+- **Move the Egg's sigil onto a 1-blood card.** The only 1-blood card of a deck is in every opening hand, so the Hydra is too. A deck of 14 to 16 cards then did no harm.
+- **Refuse good 1-blood cards from then on:** Mantis God, Black Goat, Cat and Child 13 were all left lying, because each could take the key card's place in the opening hand.
+- **Goobert, then the Mycologists, on the key card:** the frog went from 2/2 to 5/4 in one region, and two fires made it 6/6. Its Hydra struck five times for 6.
+- **A Hodag can be fed to an exact number.** It had to stop at 5 power, so from then on it struck nothing it could kill.
+- **Bring a Pack Rat and a free item slot to Royal.** By luck it brought Magickal Bleach, and the ship was passed instead of sunk. Without it the Hydra would have needed three turns for the 80 health, and had the health to stand them.
+- The slow battles were the two in which the Hodag was fed (7 and 9 turns). Of the other eleven, bosses included, none took more than three.
 
 The same seed gives the same map only from the same save: the penalty for given-up runs changes the start.

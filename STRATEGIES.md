@@ -3,7 +3,7 @@
 Thirteen plans for a whole run of Kaycee's Mod, from the starter deck to Leshy. [PLAYBOOK.md](PLAYBOOK.md) says how to play with the tools and what each event and sigil does; this file says what to build.
 
 - **Vanilla cards only, everything unlocked, nothing cheated:** no `test_...` tool, no `seed`, no mods that add cards.
-- **Only [plan 1](#1-one-true-god) has been played through a whole run: it won.** The others have not. Each one says what was *tried* (the combo itself, played in the game) and what is only *read* (from the game's code). Correct the plan here once a run has shown better.
+- **Only [plan 1](#1-one-true-god) and [plan 8](#8-hydra) have been played through a whole run: both won,** plan 8 with five challenges. The others have not. Each one says what was *tried* (the combo itself, played in the game) and what is only *read* (from the game's code). Correct the plan here once a run has shown better.
 - Numbers are blood (B) or bones (bn), then power/health: Wolf 2B 3/2.
 
 **Contents:** [Choosing](#choosing-a-plan) · [What every plan uses](#what-every-plan-uses) · [The run by region](#the-run-by-region) · [Bosses](#bosses) · [The plans](#the-plans) · [Challenges](#challenges) · [What was checked](#what-was-checked)
@@ -31,10 +31,10 @@ Take the plan that the starter deck already begins, and change over when a key c
 | Cat or Child 13, and a Black Goat | 4 |
 | Two pelts of the same kind, and Mycologists ahead | 5 |
 | Pelt Lice | 13 |
-| Hodag | 12 |
+| Hodag | 12, or the missing power 5 of 8 |
 | Long Elk or Adder | 10 |
 
-**The strongest are 1 and 3.** Both can win on the first bell. Plan 1 has its key card from the start and has won a run; plan 3 needs one or two finds.
+**The strongest are 1 and 3.** Both can win on the first bell. Plan 1 has its key card from the start and has won a run; plan 3 needs one or two finds. Plan 8 has won a run too, and from region 3 on it can also win on the first bell, but region 1 is played with dead cards.
 
 ## What every plan uses
 
@@ -90,6 +90,7 @@ All plans meet the same tricks. A plan's own *Bosses* line only says what is dif
 | Leshy, phase 1 | A Mole Man 0/6 opposite slot 3 blocks strikes and fliers. The masks come in the order Prospector, Angler, Trapper: with the first, **your whole board turns to gold in his second turn.** Win the phase before that, or have little on the board. |
 | Leshy, phase 2 | Grand Firs stand opposite your fliers, Stumps opposite your other cards with power, but not opposite Bifurcated Strike. Then the death cards come. |
 | Leshy, phase 3 | The moon, 1/40, covers all four slots, blocks fliers and hits each of your cards for 1 a turn. Touch of Death and Stinky do nothing to it. It takes Squirrels and Rabbits at the start of its turn: sacrifice them in yours. 40 damage, then 5 more: strikes left over when it breaks go through in the same turn. |
+| Royal (Final Boss) | Three candles, in Leshy's place. **Phases 1 and 2:** two Mole Seamen 1/8 burrow in front of strikes on empty slots and stop fliers. They take 16 damage before anything goes through, so count your strikes. The cannons fire from your third turn on (10 damage where they aim): two phases won in two turns see no shot. Your board stays, nothing turns to gold. **Phase 3:** a ship 2/80 over all four slots, with Mighty Leap, hits each of your cards for 2 a turn. Either 85 damage, or Magickal Bleach and one flier. |
 
 The scales start level again after each candle, and your board stays (except as above). **The next turn is yours:** a card that wins in one turn takes two candles in a row.
 
@@ -216,17 +217,20 @@ Strong cards without blood, from bones that are there when the battle starts.
 The Curious Egg hatches into a Hydra, 1bn 1/5 with Bifurcated *and* Trifurcated Strike: five strikes a turn for one bone.
 
 - **Start:** Eggs (three Curious Eggs 1bn 0/1). A single Egg from a boss works too.
+- **The host decides the plan:** at the stones, destroy an Egg to give its Finical Hatchling to a **1-blood card** (Bullfrog in the run). As the only 1-blood card it is in every opening hand, so a Hydra is too. A second Egg goes onto the insect or whatever else the set needs anyway. Keep one Egg for the health 1.
 - **Key:** the deck holds power 1, 2, 3, 4, 5, health 1, 2, 3, 4, 5, and five *different* cards for the five tribes. The Egg hatches when it is drawn. The Egg's own 1 health counts.
 - **A set that hatched:** Bullfrog 1/2 (Reptile), Raven 2/3 (Bird), Wolf 3/2 (Canine), Dire Wolf 2/5, Elk 2/4 (Hooved), Worker Ant (Insect), and a Grizzly warmed to 5/6 beside a Great White 4/2.
-- **The hard part is power 5:** a 4-power card (Grizzly, Great White) and one fire that gives power. Keep a second 4-power card. Two of a kind at the Mycologists give even numbers only; Goobert's copy may be off by one.
+- **The set that won:** Bullfrog (Reptile), Corpse Maggots 1/2 (Insect), Turkey Vulture 3/3 (Bird), Wolf warmed to 4/4 and Bloodhound 2/3 (Canine), Wild Bull 3/2 (Hooved), Hodag 5/5, an Egg. Complete in the middle of region 2.
+- **The hard part is power 5:** a **Hodag** fed to exactly 5, four kills in two battles, brings health 5 as well; after that it must not kill again. Or a 4-power card (Grizzly, Great White) and one fire that gives power. Keep a second 4-power card. Two of a kind at the Mycologists give even numbers only; Goobert's copy may be off by one.
 - **Take:** in regions 1 and 2 one card for each gap. Track it with `run_status`: list the powers, healths and tribes that are missing before every pick. An Amalgam fills any one tribe. Cards with a variable power (Ants, Red Hart, Lammergeier) fill none.
-- **Map:** the Egg can be host at the stones, and the Hydra keeps what it got: Airborne or Touch of Death. Fire: once the set stands, power on an Egg, because the Hydra keeps it and strikes five times. Two Eggs fused are one card less to carry. A card at the bone altar pays for the Hydra on turn one.
-- **Turn play:** a sacrificed Squirrel gives the bone. Hydra in slot 2 or 3.
-- **Never** destroy, fuse or trade the only card of a number or tribe once the set stands.
-- **Bosses:** one card on the board, the next Hydra in the hand: good against both gold strikes. The moon needs power: one warmed Egg is a Hydra that strikes for 10.
-- **Weak against:** region 1, where the Eggs are dead cards: the two pelts have to buy fighters. A deck of eleven or more cards draws slower.
+- **Map:** the stones in region 1 for the two Eggs. Fire: once the set stands, everything on the 1-blood host, because the Hydra keeps it and strikes five times. Goobert and then the Mycologists for the same card: 2/2 and its copy 3/2 became 5/4. Any spare card at the bone altar gives 1 bone in every battle: that pays for the Hydra on turn one.
+- **Totem:** the Hydra belongs to all five tribes, so **any head works.** Airborne as base sends all five strikes over his cards.
+- **Turn play:** Hydra in slot 2 or 3. Without the altar's bone, put a Squirrel in front of a striker and play the Hydra on turn two, or sacrifice for a 2-blood card: 2 bones, 5 with The Smoke.
+- **Never** destroy, fuse or trade the only card of a number or tribe once the set stands. Take no second 1-blood card.
+- **Bosses:** the Hydra takes a candle a turn. Against the Prospector win the first candle with something else (an Elk and two items in the run) and keep the Hydra, a bone and an empty slot for the second. Royal: at 6 power four strikes go into the Seamen and the fifth takes the candle. The moon needs power: a Hydra with 4 power deals 20 a turn.
+- **Weak against:** region 1, where the Eggs are dead cards: the two pelts have to buy fighters. In the run a Wolf with a Mantis's Bifurcated Strike (stones) won all three battles there on turn two. Mighty Leap, once the Hydra flies. With the sigil on no 1-blood card, a deck of eleven or more cards draws slower.
 - **Falls back on:** the set itself is a fair deck (Wolf, Raven, Elk, Grizzly): plan 4 with a Cat or Goat, and destroy or burn the Eggs.
-- **Evidence:** tried: this set hatched the Egg in the opening hand, with bones as its only cost. Not tried: the Hydra's five strikes.
+- **Evidence:** a whole run on 2026-12-24 with five challenges (Smaller Backpack, Pricey Pelts, No Hook, No Clover, Final Boss), without test aids: won, no candle lost. The Bullfrog's Hydra: 1 power in region 2, 2 after a fire, 5 after Goobert and the Mycologists, 6 after another fire: 30 damage a turn. Region 3 took one or two turns a battle, Royal three. The first set above was only tried in the opening hand.
 
 ### 9. The flock
 
@@ -312,11 +316,13 @@ When you play a pelt, every Pelt Lice in the hand **and in the deck** comes into
 | All Totem Battles, Boss Totems, More Difficult | Win sooner: 1, 2 and 3. |
 | Grizzly Bosses | Second phases are rows of Grizzlies 4/6 instead of tricks: 3 and 10 are best, 6 and 11 worst. |
 | Smaller Backpack, No Hook | No plan depends on items. |
+| No Clover | Plans that need exact cards (3, 8) get one look at each choice. Plan 8 won with it. |
+| Final Boss | Royal in place of Leshy: see [Bosses](#bosses). No gold strike and no moon, but 85 damage at the end. |
 
-**One True God** is the plan for the first run with challenges. Of the plans not yet played, begin with **Moose Blood without challenges**: it starts plan 2 and can turn into 3 or 4.
+**Eggs** has won with five light challenges. **One True God** has not been tried with any, and is the plan for heavier ones. Of the plans not yet played, begin with **Moose Blood without challenges**: it starts plan 2 and can turn into 3 or 4.
 
 ## What was checked
 
-On a save of its own in the vanilla game, with test aids only to set up the board. Played: plan 1 through a whole run, the combos marked *tried* above, and that the opening hand held a 1-blood card in five of five runs. Everything else is read from the game's code and card data, and the advice on turns, picks and order is judgement.
+On a save of its own in the vanilla game, with test aids only to set up the board. Played: plans 1 and 8 through a whole run each, the combos marked *tried* above, and that the opening hand held a 1-blood card in five of five runs. Everything else is read from the game's code and card data, and the advice on turns, picks and order is judgement.
 
 After a run with one of these plans: put the result into the table in [PLAYBOOK.md](PLAYBOOK.md#runs-played), and correct the plan here.
