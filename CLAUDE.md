@@ -46,8 +46,8 @@ scripts/mcp.sh game_status '{}'                    # one tool call without an MC
 | `Menu.cs`, `Map.cs`, `Events.cs`, `Battle.cs` | The four phases: what is on offer, and the moves |
 | `Sigils.cs` | Activated sigils: which can be used now, and the click on their icon |
 | `Cards.cs`, `Rulebook.cs`, `Words.cs` | Cards, sigils and items in the game's words, without its markup |
-| `Dialogue.cs`, `Speed.cs` | Lines kept and clicked away; the time scale |
-| `Commentary.cs` | The panel with the plan and the thoughts, and how long a move waits for them |
+| `Dialogue.cs`, `Speed.cs` | Lines kept but not shown (config `Dialogue / Show`: shown and clicked away); the time scale |
+| `Commentary.cs` | The panel with the plan, the thoughts and "Thinking..." (on and off in `Flow.Waits`), and how long a move waits for them |
 | `Core/Control/Video.cs`, `Core/Bridge/VideoTools.cs` (core) | Picture and sound of the game into ffmpeg; the tools for it, and joining the two. This game's part is `Video.Waits` in `Flow.cs` and `Commentary.cs`: the marks for `Core/scripts/cut_video.py` |
 | `SaveIsolation.cs` | The save kept apart |
 | `TestAids.cs` | The cheats |

@@ -71,7 +71,8 @@ internal static class Clicks
         }
     }
 
-    public static void Click(MainInputInteractable target, string what)
+    /// <param name="entered">The cursor is on it already.</param>
+    public static void Click(MainInputInteractable target, string what, bool entered = false)
     {
         string reason = WhyNot(target);
         if (reason != null)
@@ -79,7 +80,11 @@ internal static class Clicks
             throw new ApiException(409, $"cannot click {what}: {reason}");
         }
 
-        target.CursorEnter();
+        if (!entered)
+        {
+            target.CursorEnter();
+        }
+
         target.CursorSelectStart();
         // The press may destroy or disable it; the mouse's release then lands on nothing
         if (target != null && target.gameObject.activeInHierarchy && IsEnabled(target))

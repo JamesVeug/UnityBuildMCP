@@ -59,25 +59,28 @@ public sealed partial class Tools
         // ---- run ----
         Add("run_options", "What a run can start with: the starter decks with their cards, the challenges with their points, and the challenge level.", _ => Get("/menu/options"));
         Add("run_start",
-            "Start a Kaycee's Mod run from the menu. The starter deck and challenges are yours to pick unless the user named them. With a run in progress it refuses unless on_existing says what to do: ask the user.",
-            args => Act("/run/start", args, "deck", "challenges", "on_existing", "seed"),
+            "Start a Kaycee's Mod run from the menu. The starter deck and challenges are yours to pick unless the user named them. Say why with deck_thought and challenges_thought, for whoever watches. " +
+            "With a run in progress it refuses unless on_existing says what to do: ask the user.",
+            args => Act("/run/start", args, "deck", "deck_thought", "challenges", "challenges_thought", "on_existing", "seed"),
             new Prop("deck", "string", "Starter deck's name (run_options). Default: the first."),
+            new Prop("deck_thought", "string", "Shown on the panel in the game while the deck is picked: why this one, in one or two plain sentences (240 letters)."),
             new Prop("challenges", "array", "Challenges to turn on, by name; one that exists twice may be named twice. Default: none."),
+            new Prop("challenges_thought", "string", "Shown while the challenges are picked: why these, or why none, and which one worries you (240 letters)."),
             new Prop("on_existing", "string", "With a run in progress: refuse (default), continue it, or abandon it (it counts as a loss).", false, ["refuse", "continue", "abandon"]),
             new Prop("seed", "integer", "TEST AID: the run's seed, for the same map and offers again on the same save."));
         Add("run_continue", "Continue the run in progress from the menu.", args => Act("/run/continue", args));
         Add("run_status", "The run in full: region, candles, teeth, every card in the deck, items, boons, totem, challenges, with the rulebook's words.", async _ => Compact(await m_Game.Json("GET", "/run")));
         Add("rulebook", "The rulebook: without a name the list of its sigils, items and boons; with one, what it says.", args => Get("/rulebook", Pick(args, "name")),
             new Prop("name", "string", "A sigil, item or boon, or a part of its name."));
-        Add("dialogue", "The last lines that were said (dialogue advances by itself).", args => Get("/dialogue", Pick(args, "count")),
+        Add("dialogue", "The last lines that were said. The game does not show them, so nothing waits for them.", args => Get("/dialogue", Pick(args, "count")),
             new Prop("count", "integer", "How many (default 20)."));
 
-        Add("commentary", "The panel in the game that tells whoever watches what you plan and think. Set the plan once a run has started (a new run empties the panel) and when it changes; " +
+        Add("commentary", "The panel in the game that tells whoever watches what you plan and think (\"Thinking...\" appears by itself while the game waits for you). Set the plan once a run has started (a new run empties the panel) and when it changes; " +
                           "say here what belongs to no move: how a battle went, the run's result. For a move, use its own `thought`. Without arguments: what is on the panel.",
             args => Post("/commentary", Pick(args, "thought", "plan", "pause")),
             new Prop("plan", "string", "Stays on top until replaced: what you build towards and what comes next, up to 300 letters in 6 lines. Empty takes it away."),
             new Prop("thought", "string", "Goes below the plan, under the earlier ones: one or two plain sentences (240 letters)."),
-            new Prop("pause", "number", "Seconds a move waits at most for a new comment to be read, 0 to 10; a short one takes less. 0 for fast runs. Stays until the game closes (default 4)."));
+            new Prop("pause", "number", "Seconds a move waits at most for a new comment to be read, 0 to 10; a short one takes less. Stays until the game closes (default 0: no move waits)."));
 
         // ---- map and events ----
         Add("map_go", "On the map: take one of the open paths (map.choices; map.ahead shows what lies further).", args => Act("/map/go", args, "choice", "node"),
@@ -174,8 +177,31 @@ public sealed partial class Tools
             await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(reading, 0, 10)));
         }
 
-        JsonNode? done = await m_Game.Json("POST", path, Pick(args, keys));
-        return await Next(done, args, lastLine, note);
+        JsonNode? done;
+        try
+        {
+            done = await m_Game.Json("POST", path, Pick(args, keys));
+        }
+        catch (ToolException)
+        {
+            await WaitsAgain();
+            throw;
+        }
+
+        return await Next(done, args, lastLine, note ?? done?["commentary"]?.GetValue<string>());
+    }
+
+    /// <summary>A move was refused: the game goes back to waiting for one, which the panel and a video's cuts are to know.</summary>
+    private async Task WaitsAgain()
+    {
+        try
+        {
+            await Wait(1, false, null);
+        }
+        catch (ToolException)
+        {
+            // the refusal is what counts
+        }
     }
 
     /// <summary>Puts a move's thought on the panel. Returns what is to be said about that, if anything: a comment never stops a move.</summary>

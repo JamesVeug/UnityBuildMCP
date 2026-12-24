@@ -41,7 +41,7 @@ map_go {"choice": "1"}                        ... follow state.next until the ru
 game_quit                                     keeps the run
 ```
 
-Every action returns once the game waits for the next decision: `done` (what was done), `said` (the dialogue meanwhile, which advances by itself), `deckChange` (cards that joined or left the deck) and `state`. `state.next` names the tool for the decision at hand. [PLAYBOOK.md](PLAYBOOK.md) is how to play a run with them.
+Every action returns once the game waits for the next decision: `done` (what was done), `said` (the dialogue meanwhile, which the game does not show), `deckChange` (cards that joined or left the deck) and `state`. `state.next` names the tool for the decision at hand. [PLAYBOOK.md](PLAYBOOK.md) is how to play a run with them.
 
 ### Tools
 
@@ -50,7 +50,7 @@ Every action returns once the game waits for the next decision: `done` (what was
 | `game_launch`, `game_plugins`, `game_quit` | Start the game (`plugins`: mods of the mod manager's profile to run with, their dependencies come along; `["all"]` for every one) and wait for the menu; list those mods; go back to the menu and close the game. |
 | `game_status`, `game_wait`, `game_speed`, `game_select_instance`, `read_log` | The state at any time; wait for the next decision after a call that ran out of time; the game's speed, 0.1 to 10; point later calls at another copy; the BepInEx log. |
 | `menu_open`, `menu_click`, `menu_unlock_all` | The Kaycee's Mod menu from anywhere; an option of its screens (stats, the screens after a run); every deck, challenge, card and item unlocked in the harness's save, for when it is asked for. |
-| `run_options`, `run_start`, `run_continue`, `run_status` | Starter decks and challenges; a new run (with one in progress it refuses until `on_existing` says `continue` or `abandon`); the run in progress; the run in full, every card of the deck. |
+| `run_options`, `run_start`, `run_continue`, `run_status` | Starter decks and challenges; a new run, with a `deck_thought` and a `challenges_thought` for whoever watches (with a run in progress it refuses until `on_existing` says `continue` or `abandon`); the run in progress; the run in full, every card of the deck. |
 | `rulebook`, `dialogue` | What the rulebook says about a sigil, item or boon; the last lines said. |
 | `commentary` | The panel in the game for whoever watches: set the `plan`, add a `thought`, or set how long moves `pause` for it ([Watching a run](#watching-a-run)). |
 | `video_start`, `video_stop`, `video_status` | A video of the game with its sound ([Filming a run](#filming-a-run)). |
@@ -66,11 +66,14 @@ Without an MCP client: `scripts/mcp.sh <tool> '<json>'` (Git Bash).
 
 ## Watching a run
 
-A panel on the right of the game shows what the one playing is up to: the plan on top, the last thoughts below it, the newest at the bottom. It is empty until something is said, and a new run empties it.
+A panel on the right of the game shows what the one playing is up to: the plan on top, the last thoughts below it, the newest at the bottom. A new run empties it. In the menu it stands at the bottom, clear of the decks and challenges.
 
-- Every move on the map, in events and in battles takes a `thought`, which is shown before the move is made. `commentary` sets the plan, and says what belongs to no move.
-- A move waits until its comment can be read: 1 to 4 real seconds, whatever the game's speed. `commentary {"pause": 0}` turns the wait off until the game closes; `Pause` in `Run\BepInEx\config\a.inscryption.control.cfg` changes it for good.
-- F8 in the game hides the panel and shows it again (`Hide Key` in the same file). While it is hidden no move waits.
+- Every move on the map, in events and in battles takes a `thought`, which is shown before the move is made. `run_start` takes a `deck_thought` and a `challenges_thought`, shown while each is picked. `commentary` sets the plan, and says what belongs to no move.
+- "Thinking..." with moving dots is on the panel while the game waits for the next move, so a pause does not look like a hang. It goes after 10 minutes without a move.
+- Moves do not wait for a comment to be read. `commentary {"pause": 4}` makes them wait up to 4 real seconds until the game closes; `Reading Pause` in `Run\BepInEx\config\a.inscryption.control.cfg` changes it for good.
+- What the game says is not shown: no lines, no voices, no time spent on them. The tools still tell it (`said`, `dialogue`). `Show = true` under `[Dialogue]` in the same file brings it back; a line that waits for a click is then clicked away.
+- The credits after a won run are skipped.
+- F8 in the game hides the panel and shows it again (`Hide Key` in the same file).
 - The panel takes no clicks. Screenshots and videos show it.
 
 ## Filming a run

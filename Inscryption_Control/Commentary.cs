@@ -9,7 +9,8 @@ namespace UnityMcp.Control;
 
 /// <summary>
 /// The panel at the edge of the screen that tells whoever watches what the one playing plans and thinks: the plan on top, the
-/// last thoughts below it, the newest at the bottom. It only shows text. It takes no clicks and knows nothing of the game.
+/// last thoughts below it, the newest at the bottom, and "Thinking…" while the game waits for the next move. It only shows
+/// text. It takes no clicks and knows nothing of the game.
 /// </summary>
 internal static class Commentary
 {
@@ -27,8 +28,15 @@ internal static class Commentary
     private const float MaxHeight = 460f;
     private const float Margin = 18f;
 
+    // In the menu the decks and the challenges fill the upper part: there the panel stands at the bottom, over the footer
+    private const float MenuBottom = 145f;
+    private const float MenuMaxHeight = 340f;
+
     private const float MaxPause = 10f;
     private const float SecondsPerLetter = 0.025f;
+
+    /// <summary>Real seconds after which nobody is taken to be thinking any more: the one playing stopped without a word.</summary>
+    private const float MaxThinking = 600f;
 
     private static readonly Color Back = new(0.05f, 0.04f, 0.03f, 0.82f);
     private static readonly Color Accent = new(0.88f, 0.55f, 0.24f);
@@ -41,6 +49,8 @@ internal static class Commentary
     private static float s_Pause;
     private static float s_ReadUntil;
     private static bool s_Hidden;
+    private static float? s_ThinkingSince;
+    private static bool s_InMenu;
 
     private static Transform s_Host;
     private static RectTransform s_Panel;
@@ -48,8 +58,9 @@ internal static class Commentary
     private static Text s_PlanText;
     private static GameObject s_Line;
     private static readonly List<Text> s_ThoughtTexts = new();
+    private static Text s_ThinkingText;
 
-    private static bool Visible => !s_Hidden && (s_Plan.Length > 0 || s_Thoughts.Count > 0);
+    private static bool Visible => !s_Hidden && (s_Plan.Length > 0 || s_Thoughts.Count > 0 || s_ThinkingSince != null);
 
     /// <summary>Real seconds left to read what was said last: the next move waits for them.</summary>
     public static float Reading => Visible ? Mathf.Max(0f, s_ReadUntil - Time.unscaledTime) : 0f;
@@ -58,7 +69,7 @@ internal static class Commentary
     {
         s_Host = host;
         s_Key = config.Bind("Commentary", "Hide Key", KeyCode.F8, "Hides the commentary panel, and shows it again.");
-        s_Pause = Mathf.Clamp(config.Bind("Commentary", "Pause", 4f,
+        s_Pause = Mathf.Clamp(config.Bind("Commentary", "Reading Pause", 0f,
             $"Real seconds a move waits at most for a comment to be read; a short comment takes less. 0: moves never wait. Up to {MaxPause}.").Value, 0f, MaxPause);
     }
 
@@ -69,7 +80,43 @@ internal static class Commentary
             s_Hidden = !s_Hidden;
             Refresh();
         }
+
+        if (s_ThinkingSince is { } since)
+        {
+            float seconds = Time.unscaledTime - since;
+            if (seconds > MaxThinking)
+            {
+                Thinking(false);
+            }
+            else if (s_ThinkingText != null)
+            {
+                s_ThinkingText.text = Dots(seconds);
+            }
+        }
     }
+
+    /// <summary>The game waits for the next move from now on (true), or one is being made: until then the panel says that somebody is at it.</summary>
+    public static void Thinking(bool thinking)
+    {
+        if (thinking != s_ThinkingSince.HasValue)
+        {
+            s_ThinkingSince = thinking ? Time.unscaledTime : null;
+            Refresh();
+        }
+    }
+
+    /// <summary>Which of its two places the panel takes.</summary>
+    public static void Place(bool inMenu)
+    {
+        if (inMenu != s_InMenu)
+        {
+            s_InMenu = inMenu;
+            Refresh();
+        }
+    }
+
+    /// <summary>They move, so nobody takes a still picture for a game that hangs.</summary>
+    private static string Dots(float seconds) => "Thinking" + new string('.', 1 + (int)(seconds * 2f) % 3);
 
     /// <summary>Puts a plan or a thought on the panel, and answers with what is on it now.</summary>
     public static object Say(HttpRequest request)
@@ -91,18 +138,47 @@ internal static class Commentary
             letters += s_Plan.Length;
         }
 
-        string thought = OneLine(request.Str("thought", ""));
-        if (thought.Length > 0)
+        letters += Add(request.Str("thought", ""), ref cut);
+        Show(letters);
+        return new
         {
-            thought = Fit(thought, MaxThought, ref cut);
-            letters += thought.Length;
-            s_Thoughts.Add(thought);
-            if (s_Thoughts.Count > Shown)
-            {
-                s_Thoughts.RemoveAt(0);
-            }
+            plan = s_Plan,
+            thoughts = s_Thoughts.ToArray(),
+            pause = Json.R(s_Pause),
+            note = Note(cut),
+        };
+    }
+
+    /// <summary>A thought from inside a move of several steps. Returns what is to be said about it, or null.</summary>
+    public static string Think(string thought)
+    {
+        bool cut = false;
+        int letters = Add(thought, ref cut);
+        Show(letters);
+        return letters > 0 ? Note(cut) : null;
+    }
+
+    /// <summary>Returns how many letters there are to read.</summary>
+    private static int Add(string text, ref bool cut)
+    {
+        string thought = OneLine(text ?? "");
+        if (thought.Length == 0)
+        {
+            return 0;
         }
 
+        thought = Fit(thought, MaxThought, ref cut);
+        s_Thoughts.Add(thought);
+        if (s_Thoughts.Count > Shown)
+        {
+            s_Thoughts.RemoveAt(0);
+        }
+
+        return thought.Length;
+    }
+
+    private static void Show(int letters)
+    {
         if (letters > 0)
         {
             Video.Waits(false);
@@ -110,16 +186,11 @@ internal static class Commentary
         }
 
         Refresh();
-        return new
-        {
-            plan = s_Plan,
-            thoughts = s_Thoughts.ToArray(),
-            pause = Json.R(s_Pause),
-            note = s_Hidden ? $"the panel is hidden: someone pressed {s_Key.Value} in the game"
-                : cut ? $"too long, the end was cut off: a plan has room for {MaxPlan} letters in {MaxPlanLines} lines, a thought for {MaxThought}"
-                : null,
-        };
     }
+
+    private static string Note(bool cut) => s_Hidden ? $"the panel is hidden: someone pressed {s_Key.Value} in the game"
+        : cut ? $"too long, the end was cut off: a plan has room for {MaxPlan} letters in {MaxPlanLines} lines, a thought for {MaxThought}"
+        : null;
 
     /// <summary>A new run starts with an empty panel.</summary>
     public static void Clear()
@@ -163,6 +234,8 @@ internal static class Commentary
             return;
         }
 
+        s_Panel.anchorMin = s_Panel.anchorMax = s_Panel.pivot = new Vector2(1f, s_InMenu ? 0f : 1f);
+        s_Panel.anchoredPosition = new Vector2(-Margin, s_InMenu ? MenuBottom : -Top);
         bool plan = s_Plan.Length > 0;
         s_PlanTitle.gameObject.SetActive(plan);
         s_PlanText.gameObject.SetActive(plan);
@@ -177,9 +250,13 @@ internal static class Commentary
             s_ThoughtTexts[i].color = newest ? Bright : Dim;
         }
 
+        // Its room is kept while a move is made, so the panel does not jump
+        s_ThinkingText.text = Dots(s_ThinkingSince is { } since ? Time.unscaledTime - since : 0f);
+        s_ThinkingText.color = s_ThinkingSince != null ? Accent : Color.clear;
+
         // The oldest give way when there is no room; the plan and the newest always stay
         LayoutRebuilder.ForceRebuildLayoutImmediate(s_Panel);
-        for (int i = 0; i < s_Thoughts.Count - 1 && s_Panel.rect.height > MaxHeight; i++)
+        for (int i = 0; i < s_Thoughts.Count - 1 && s_Panel.rect.height > (s_InMenu ? MenuMaxHeight : MaxHeight); i++)
         {
             s_ThoughtTexts[i].gameObject.SetActive(false);
             LayoutRebuilder.ForceRebuildLayoutImmediate(s_Panel);
@@ -203,8 +280,6 @@ internal static class Commentary
         back.color = Back;
         back.raycastTarget = false;
         s_Panel = back.rectTransform;
-        s_Panel.anchorMin = s_Panel.anchorMax = s_Panel.pivot = new Vector2(1f, 1f);
-        s_Panel.anchoredPosition = new Vector2(-Margin, -Top);
         s_Panel.sizeDelta = new Vector2(Width, 0f);
         VerticalLayoutGroup layout = back.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.padding = new RectOffset(18, 18, 14, 14);
@@ -230,7 +305,8 @@ internal static class Commentary
             s_ThoughtTexts.Add(Line($"Thought {i + 1}", font, 20, Dim));
         }
 
-        Line("Key", font, 14, Dim).text = $"{s_Key.Value} hides this";
+        s_ThinkingText = Line("Thinking", font, 18, Accent);
+        s_ThinkingText.fontStyle = FontStyle.Italic;
     }
 
     private static Text Line(string name, Font font, int size, Color color)

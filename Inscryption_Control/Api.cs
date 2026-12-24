@@ -35,7 +35,7 @@ internal static class Api
         router.Add("POST", "/menu/click", "Click an option of the menu's screen by its label: {option}", Menu.Click);
         router.Add("POST", "/menu/open", "Go to the Kaycee's Mod menu from anywhere; a run in progress is kept as it was on the map", _ => Menu.Open());
         router.Add("POST", "/menu/unlock_all", "Unlock everything of Kaycee's Mod in this save", _ => Menu.UnlockAll());
-        Runs("/run/start", "Start a run: {deck, challenges: [], on_existing: refuse|continue|abandon, seed (TEST AID)}", Menu.Start);
+        Runs("/run/start", "Start a run: {deck, challenges: [], deck_thought, challenges_thought, on_existing: refuse|continue|abandon, seed (TEST AID)}", Menu.Start);
         Runs("/run/continue", "Continue the run in progress", (_, respond) => Menu.Continue(respond));
 
         router.Add("POST", "/map/go", "Take a path: {choice} (number or kind) or {node}", Map.Go);

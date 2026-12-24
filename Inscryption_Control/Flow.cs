@@ -104,12 +104,15 @@ internal static class Flow
     }
 
     /// <summary>
-    /// Every frame: a new run opens on the deck laid out; looking down goes on to the map. Done once the deck has been there a
+    /// Every frame: the panel's place, the credits, and a new run's opening. That is the deck laid out; looking down goes on to
+    /// the map. Done once the deck has been there a
     /// moment and nothing is being said. The game unlocks the view for it; at a high speed the last card can be dealt after
     /// that, which locks it again for good, so a lock that stays is not waited for.
     /// </summary>
     public static void Update()
     {
+        Commentary.Place(InMenu);
+        SkipCredits();
         ViewManager views = Singleton<ViewManager>.Instance;
         TextDisplayer text = Singleton<TextDisplayer>.Instance;
         if (!AtTable || Run == null || Run.runIntroCompleted || views == null || views.CurrentView != View.MapDeckReview || text == null || text.PlayingEvent || text.Displaying)
@@ -129,13 +132,23 @@ internal static class Flow
         }
     }
 
+    /// <summary>The credits after a won run end at once, the way the Escape key ends them.</summary>
+    private static void SkipCredits()
+    {
+        if (SceneLoader.ActiveSceneName == "Ascension_Credits" && UnityEngine.Object.FindObjectOfType<CreditsDisplayer>() is { ending: false } credits)
+        {
+            credits.ending = true;
+            credits.StartCoroutine(credits.FinishSequence());
+        }
+    }
+
     /// <summary>Answers once the game waits for a decision, or after {timeout} seconds with what it is busy with.</summary>
     public static IEnumerator WhenReady(HttpRequest request, Action<HttpResponse> respond)
     {
         float timeout = Mathf.Clamp(request.Float("timeout", 20f), 0f, 25f);
         if (timeout == 0f)
         {
-            Video.Waits(false); // the bridge looks once before each move
+            Waits(false); // the bridge looks once before each move
         }
 
         int since = request.Int("since", Dialogue.LastId);
@@ -171,7 +184,7 @@ internal static class Flow
 
             if (ready && timeout > 0f)
             {
-                Video.Waits(true);
+                Waits(true);
             }
 
             HttpResponse response;
@@ -199,6 +212,13 @@ internal static class Flow
             respond(response);
             yield break;
         }
+    }
+
+    /// <summary>The game waits for a move from now on (true), or one is being made (false): for the video's cuts and for the panel.</summary>
+    private static void Waits(bool waits)
+    {
+        Video.Waits(waits);
+        Commentary.Thinking(waits);
     }
 
     /// <summary>Throws what the game is busy with, or that it waits for something else, unless it waits for one of these.</summary>

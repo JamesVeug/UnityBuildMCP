@@ -13,6 +13,9 @@ internal static class Menu
 {
     public const string Scene = "Ascension_Configure";
 
+    /// <summary>Seconds of the game the cursor rests on a deck or a challenge before the click: its cards or its rule appear, and whoever watches sees what is picked.</summary>
+    private const float RestSeconds = 0.8f;
+
     private static AscensionMenuScreens Screens => Singleton<AscensionMenuScreens>.Instance;
 
     private static RunState SavedRun => AscensionSaveData.Data.currentRun is { playerLives: > 0 } run ? run : null;
@@ -243,7 +246,8 @@ internal static class Menu
         }
 
         string failure = null;
-        IEnumerator Step(AscensionMenuScreens.Screen screen, Func<MainInputInteractable> target, string what)
+        string commentary = null;
+        IEnumerator Step(AscensionMenuScreens.Screen screen, Func<MainInputInteractable> target, string what, string thought = null, bool rests = false)
         {
             if (failure != null)
             {
@@ -258,9 +262,21 @@ internal static class Menu
                 yield break;
             }
 
+            if (thought != null)
+            {
+                commentary = Commentary.Think(thought) ?? commentary;
+            }
+
+            if (rests)
+            {
+                target().CursorEnter();
+                yield return new WaitForSeconds(RestSeconds);
+                yield return new WaitForSecondsRealtime(Commentary.Reading);
+            }
+
             try
             {
-                Clicks.Click(target(), what);
+                Clicks.Click(target(), what, entered: rests);
             }
             catch (Exception e)
             {
@@ -277,15 +293,22 @@ internal static class Menu
             yield return Step(AscensionMenuScreens.Screen.NewRunConfirm, () => start.newRunConfirmButton, "give up the old run");
         }
 
-        if (AscensionUnlockSchedule.NumStarterDecksUnlocked(AscensionSaveData.Data.challengeLevel) > 1)
+        string why = request.Str("deck_thought", "");
+        if (AscensionUnlockSchedule.NumStarterDecksUnlocked(AscensionSaveData.Data.challengeLevel) <= 1)
         {
-            yield return Step(AscensionMenuScreens.Screen.StarterDeckSelect, () => deck, "the starter deck");
+            commentary = Commentary.Think(why); // no screen to pick one
+        }
+        else
+        {
+            yield return Step(AscensionMenuScreens.Screen.StarterDeckSelect, () => deck, "the starter deck", why, rests: true);
         }
 
         AscensionChallengeScreen screen = Screens.selectChallengesScreen.GetComponentInChildren<AscensionChallengeScreen>(true);
+        string about = request.Str("challenges_thought", "");
         foreach (AscensionIconInteractable challenge in challenges)
         {
-            yield return Step(AscensionMenuScreens.Screen.SelectChallenges, () => challenge, ChallengeName(challenge.Info));
+            yield return Step(AscensionMenuScreens.Screen.SelectChallenges, () => challenge, ChallengeName(challenge.Info), about, rests: true);
+            about = null;
         }
 
         TestAids.SeedNextRun(request.Has("seed") ? request.Int("seed", 0) : null);
@@ -296,7 +319,7 @@ internal static class Menu
             enough = AscensionSaveData.Data.ChallengeLevelIsMet() || AscensionSaveData.Data.challengeLevel > 12;
         }
 
-        yield return Step(AscensionMenuScreens.Screen.SelectChallenges, () => screen.continueButton, "start the run");
+        yield return Step(AscensionMenuScreens.Screen.SelectChallenges, () => screen.continueButton, "start the run", about, rests: true);
         if (!enough)
         {
             AscensionChallengeConfirmScreen lower = Screens.selectChallengesConfirmScreen.GetComponentInChildren<AscensionChallengeConfirmScreen>(true);
@@ -314,6 +337,7 @@ internal static class Menu
         {
             done = $"started a run with the {DeckName(deck.Info)} deck" + (challenges.Count > 0 ? " and " + string.Join(", ", challenges.Select(c => ChallengeName(c.Info))) : ", no challenges"),
             countsForLevel = enough,
+            commentary,
         }));
     }
 

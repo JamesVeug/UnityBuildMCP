@@ -71,13 +71,16 @@ def choose_event(event):
 
 rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
 tool("game_speed", speed=a.speed)
-tool("commentary", pause=0)
 state = tool("game_status", rules=True)
-if state["phase"] == "Menu":
-    state = tool("run_start", on_existing="abandon") if a.start else tool("run_continue")
-elif a.start:
-    tool("menu_open")
-    state = tool("run_start", on_existing="abandon")
+if a.start:
+    if state["phase"] != "Menu":
+        tool("menu_open")
+    state = tool("run_start", on_existing="abandon", deck_thought="The first deck.", challenges_thought="No challenges.")
+    panel = tool("commentary")
+    if panel["thoughts"] != ["The first deck.", "No challenges."] or panel["pause"] != 0:
+        fail("the commentary panel of a new run", panel)
+elif state["phase"] == "Menu":
+    state = tool("run_continue")
 
 panel = tool("commentary", plan="Smoke run: every node on the way,\neach battle tipped with the test aids.", thought="Odd letters are shown as they are: 2 < 3 <b>é</b> →")
 if len(panel["thoughts"]) == 0 or panel["note"] or not panel["plan"].startswith("Smoke run"):

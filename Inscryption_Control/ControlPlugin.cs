@@ -83,6 +83,7 @@ public class ControlPlugin : BaseUnityPlugin
         MainThread.EachFrame += Dialogue.Update;
         MainThread.EachFrame += Flow.Update;
         MainThread.EachFrame += Events.Update;
+        Dialogue.Configure(Config);
         Commentary.Configure(Config, host.transform);
         MainThread.EachFrame += Commentary.Update;
         MainThread mainThread = host.AddComponent<MainThread>();
