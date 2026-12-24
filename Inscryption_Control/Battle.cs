@@ -33,6 +33,9 @@ internal static class Battle
     private static bool Targeting => s_Targets != null && s_Targets.Exists(s => s != null && s.CursorSelectStarted != null) &&
                                      Singleton<InteractionCursor>.Instance.CursorTypeIsForced && !Board.ChoosingSlot && !Board.ChoosingSacrifices;
 
+    /// <summary>What aims is an item, not a sigil: only an item goes back by looking away.</summary>
+    public static bool AimingItem => Singleton<ItemsManager>.Instance.ActivatingItem;
+
     private static bool Trading => Singleton<ViewManager>.Instance.Controller.controlMode == ViewController.ControlMode.TraderCardsForPeltsPhase;
 
     public static Flow.Moment Moment()
@@ -75,7 +78,7 @@ internal static class Battle
         if (Turn.IsPlayerMainPhase && Turn.PlayerCanInitiateCombat && !Hand.PlayingLocked && !Hand.ChoosingSlot && !Singleton<ItemsManager>.Instance.ActivatingItem &&
             Singleton<GlobalTriggerHandler>.Instance.StackSize == 0 && !Turn.playerInitiatedCombat && Singleton<ViewManager>.Instance.Controller.LockState == ViewLockState.Unlocked)
         {
-            return Flow.Moment.Decide("Battle", "main", $"{Turn.TurnNumber}/{Hand.CardsInHand.Count}/{Board.CardsOnBoard.Count}/{Singleton<ResourcesManager>.Instance.PlayerBones}");
+            return Flow.Moment.Decide("Battle", "main", $"{Turn.TurnNumber}/{Hand.CardsInHand.Count}/{Board.CardsOnBoard.Count}/{Singleton<ResourcesManager>.Instance.PlayerBones}/{Singleton<ResourcesManager>.Instance.PlayerEnergy}");
         }
 
         return Flow.Moment.Wait("Battle", Turn.IsPlayerTurn ? "your turn is being played out" : Turn.IsSetupPhase ? "the battle is being set up" : "the opponent's turn");
@@ -94,7 +97,7 @@ internal static class Battle
         if (Board.ChoosingSacrifices)
         {
             kind = "sacrifice";
-            choices.AddRange(Board.PlayerSlotsCopy.Where(s => s.Card != null && s.Card.CanBeSacrificed)
+            choices.AddRange(Board.PlayerSlotsCopy.Where(s => s.Card != null && s.Card.CanBeSacrificed && s.Card != Board.CurrentSacrificeDemandingCard) // a sigil's own card is no blood for it
                 .Select(s => Choice.Click("sacrifice", SlotName(s) + (Board.currentSacrifices.Contains(s) ? " (marked; again takes the mark off)" : ""), s)));
         }
         else if (Board.ChoosingSlot)
@@ -158,7 +161,13 @@ internal static class Battle
             damageToWin = 5 - life.Balance,
             damageToLose = 5 + life.Balance,
         };
-        battle["bones"] = Singleton<ResourcesManager>.Instance.PlayerBones;
+        ResourcesManager resources = Singleton<ResourcesManager>.Instance;
+        battle["bones"] = resources.PlayerBones;
+        if (resources.PlayerMaxEnergy > 0 || Hand.CardsInHand.Exists(c => c.EnergyCost > 0))
+        {
+            battle["energy"] = $"{resources.PlayerEnergy} of {resources.PlayerMaxEnergy}"; // only mods bring it here
+        }
+
         battle["opponent"] = Opponent(glossary);
 
         // Left to right as on the table: the opponent's next cards, the opponent's cards, the player's
@@ -169,7 +178,13 @@ internal static class Battle
             Dictionary<string, object> column = new() { ["slot"] = i + 1 };
             Cards.Put(column, "queued", queued == null ? null : Cards.Describe(queued, glossary, cost: false));
             Cards.Put(column, "opponent", opposite == null || opposite.Card == null ? null : Cards.Describe(opposite.Card, glossary, cost: false));
-            Cards.Put(column, "yours", slot.Card == null ? null : Cards.Describe(slot.Card, glossary, cost: false));
+            if (slot.Card != null)
+            {
+                Dictionary<string, object> yours = Cards.Describe(slot.Card, glossary, cost: false);
+                Sigils.Describe(slot.Card, yours);
+                column["yours"] = yours;
+            }
+
             Cards.Put(column, "cannonAimedAt", CannonAim(slot, opposite));
             return column;
         }).ToArray();
@@ -202,7 +217,8 @@ internal static class Battle
             battle["choices"] = Choice.Describe(Choices(glossary, out _));
             if (Board.ChoosingSacrifices)
             {
-                battle["bloodNeeded"] = Board.CurrentSacrificeDemandingCard.Info.BloodCost;
+                PlayableCard demanding = Board.CurrentSacrificeDemandingCard;
+                battle["bloodNeeded"] = demanding.OnBoard ? Sigils.BloodNeeded : demanding.Info.BloodCost;
             }
         }
 
@@ -265,7 +281,7 @@ internal static class Battle
             return $"needs {card.Info.BloodCost} blood, your cards give {Board.AvailableSacrificeValue}";
         }
 
-        return card.EnergyCost > resources.PlayerEnergy ? "not enough energy" : "no room: every slot stays taken";
+        return card.EnergyCost > resources.PlayerEnergy ? $"needs {card.EnergyCost} energy, you have {resources.PlayerEnergy}" : "no room: every slot stays taken";
     }
 
     // ---- moves ----
@@ -335,7 +351,7 @@ internal static class Battle
         return matches[0];
     }
 
-    private static CardSlot PlayerSlot(int number)
+    public static CardSlot PlayerSlot(int number)
     {
         List<CardSlot> slots = Board.PlayerSlotsCopy;
         return number >= 1 && number <= slots.Count ? slots[number - 1] : throw new ApiException(400, $"slots are 1 to {slots.Count}, left to right");
@@ -550,6 +566,11 @@ internal static class Battle
         Flow.Moment now = Flow.Require("target", "sacrifice", "slot");
         if (now.Awaiting == "target")
         {
+            if (!AimingItem)
+            {
+                throw new ApiException(409, "a sigil is aiming, and only an item can be put back: choose its target (battle_choose)");
+            }
+
             Clicks.Look(View.Default);
             return new { done = "put the item back" };
         }
@@ -559,8 +580,9 @@ internal static class Battle
             throw new ApiException(409, "the sacrifices are made: the card must be placed (battle_choose)");
         }
 
+        bool sigil = now.Awaiting == "sacrifice" && Board.CurrentSacrificeDemandingCard.OnBoard;
         Board.cancelledPlacementWithInput = true;
-        return new { done = "took the card back" };
+        return new { done = sigil ? "called the sigil off" : "took the card back" };
     }
 
     /// <summary>The opponent sometimes offers to give up: accept it.</summary>

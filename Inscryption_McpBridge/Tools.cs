@@ -80,7 +80,7 @@ public sealed partial class Tools
             rulesProp);
 
         // ---- battle ----
-        Add("battle_status", "The battle as the player sees it: scales, bones, the board by slot (1 to 4 from the left: the opponent's queued card, its card, yours), the hand with what cannot be played and why, " +
+        Add("battle_status", "The battle as the player sees it: scales, bones, energy (with mods that use it), the board by slot (1 to 4 from the left: the opponent's queued card, its card, yours), the hand with what cannot be played and why, " +
                              "piles, a pending choice; with the rulebook's words.", async _ => Compact(await m_Game.Json("GET", "/state?rules=true")));
         Add("battle_draw", "Draw this turn's card: from your deck, or a squirrel from the side pile.", args => Act("/battle/draw", args, "from"),
             new Prop("from", "string", "Which pile.", true, ["deck", "squirrels"]),
@@ -96,11 +96,16 @@ public sealed partial class Tools
             new Prop("target", "integer", "For one that is aimed (scissors, hook, ...): the slot, 1 to 4. Left out, battle_choose answers afterwards."),
             new Prop("side", "string", "Whose slot, when both can be aimed at.", false, ["yours", "opponent"]),
             rulesProp);
+        Add("battle_activate_sigil", "Use an activated sigil of your card in play, in your turn (mods bring them): board[].yours.canActivate lists those that can be used now, cannotActivate says why the others cannot. " +
+                                     "Some then ask for a target or for blood: battle_choose.", args => Act("/battle/activate_sigil", args, "slot", "sigil"),
+            new Prop("slot", "integer", "The slot of your card, 1 to 4 from the left.", true),
+            new Prop("sigil", "string", "The sigil's name. Needed only when the card has more than one to activate."),
+            rulesProp);
         Add("battle_end_turn", "Ring the bell: your cards attack, then the opponent plays. Returns at your next decision.", args => Act("/battle/end_turn", args), rulesProp);
         Add("battle_choose", "Answer a pending choice in battle.choices: a target, a card a sigil lets you search for, a trade in the Trapper's fight.", args => Act("/battle/choose", args, "choice"),
             new Prop("choice", "string", "The choice's number, or its label or a part that only one has.", true),
             rulesProp);
-        Add("battle_cancel", "Take back a card or item that is not final yet (before its sacrifices are made).", args => Act("/battle/cancel", args));
+        Add("battle_cancel", "Take back a card, item or sigil that is not final yet (before its sacrifices are made).", args => Act("/battle/cancel", args));
         Add("battle_accept_surrender", "Take the olive branch when the opponent offers to surrender (battle.opponent.offersSurrender): the battle ends as won, without overkill teeth.",
             args => Act("/battle/accept_surrender", args));
 

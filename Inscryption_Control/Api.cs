@@ -44,9 +44,10 @@ internal static class Api
         router.Add("POST", "/battle/draw", "Draw this turn's card: {from: deck|squirrels}", Battle.Draw);
         Runs("/battle/play_card", "Play a card: {card (number or name), slot: 1-4, sacrifices: [slots]}", Battle.Play);
         Runs("/battle/use_item", "Use an item: {item, target: slot, side: yours|opponent}", Battle.UseItem);
+        router.Add("POST", "/battle/activate_sigil", "Click an activated sigil on a card in play: {slot: 1-4, sigil: its name when the card has several}", Sigils.Activate);
         router.Add("POST", "/battle/end_turn", "Ring the bell", _ => Battle.EndTurn());
         router.Add("POST", "/battle/choose", "Answer a pending choice: {choice}", Battle.Choose);
-        router.Add("POST", "/battle/cancel", "Take back a card or item that is not final yet", _ => Battle.Cancel());
+        router.Add("POST", "/battle/cancel", "Take back a card, item or sigil that is not final yet", _ => Battle.Cancel());
         router.Add("POST", "/battle/accept_surrender", "Take the olive branch the opponent offers", _ => Battle.AcceptSurrender());
 
         router.Add("POST", "/speed", "Game speed: {speed: 0.1-10}", r =>

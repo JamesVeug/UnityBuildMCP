@@ -44,6 +44,7 @@ scripts/mcp.sh game_status '{}'                    # one tool call without an MC
 | `State.cs` | `/state`: phase, `next`, the run, the deck's changes |
 | `Clicks.cs`, `Choice.cs` | A click as the cursor makes it; one numbered, named choice |
 | `Menu.cs`, `Map.cs`, `Events.cs`, `Battle.cs` | The four phases: what is on offer, and the moves |
+| `Sigils.cs` | Activated sigils: which can be used now, and the click on their icon |
 | `Cards.cs`, `Rulebook.cs`, `Words.cs` | Cards, sigils and items in the game's words, without its markup |
 | `Dialogue.cs`, `Speed.cs` | Lines kept and clicked away; the time scale |
 | `SaveIsolation.cs` | The save kept apart |

@@ -53,8 +53,8 @@ Every action returns once the game waits for the next decision: `done` (what was
 | `rulebook`, `dialogue` | What the rulebook says about a sigil, item or boon; the last lines said. |
 | `map_go` | Take one of the open paths. `map.ahead` shows the nodes in sight and where they lead. |
 | `event_choose` | Choose in an event, whichever it is: card choices, campfire, sacrifice stones, bone altar, backpack, woodcarver, trapper, trader, cave trial, boulders, mycologists, Goobert, a rare card. An event a mod adds offers what can be clicked in it. |
-| `battle_status`, `battle_draw`, `battle_play_card`, `battle_use_item`, `battle_end_turn` | The battle as on the table; draw from the deck or the squirrels; play a card into a slot with its sacrifices; use an item on a target; ring the bell. |
-| `battle_choose`, `battle_cancel`, `battle_accept_surrender` | Answer a choice (a target, a searched card, the Trapper's trade); take a card or item back; take the olive branch. |
+| `battle_status`, `battle_draw`, `battle_play_card`, `battle_use_item`, `battle_activate_sigil`, `battle_end_turn` | The battle as on the table; draw from the deck or the squirrels; play a card into a slot with its sacrifices; use an item on a target; use an activated sigil on a card in play (mods bring them); ring the bell. |
+| `battle_choose`, `battle_cancel`, `battle_accept_surrender` | Answer a choice (a target, a searched card, the Trapper's trade); take a card, item or sigil back; take the olive branch. |
 | `test_give_card`, `test_give_item`, `test_give_teeth`, `test_end_battle`, `test_event`, `run_start {"seed"}` | **Test aids: cheats** for trying out cards, items, events and mods. Not for a run that is meant to count. |
 | `mod_list`, `mod_call`, `game_api` | Tools that other plugins registered; a raw call to the HTTP API (`GET /` lists its routes). |
 | `screenshot`, `record_start`, `record_stop`, `record_status`, `hierarchy`, `hierarchy_find`, `ui_list_buttons`, `ui_click` | The core's own tools, the same for every game. |
