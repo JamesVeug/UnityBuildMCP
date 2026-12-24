@@ -9,7 +9,7 @@ How to play Kaycee's Mod with the tools, and what the runs so far taught. The to
 3. Do what `state.next` says until `phase` is `Menu` with the screen `RunEnd`. Its text is the result.
 4. `menu_click {"option": "back"}`, `game_quit`.
 
-- Pass `rules: true` when an answer shows a sigil you do not know: the answer then explains every sigil in it. `rulebook` looks up a single one.
+- Pass `rules: true` when an answer shows a sigil you do not know: the answer then explains every sigil in it. `rulebook` looks up a single one. What the rules leave out is under [Sigils](#sigils).
 - Choices can be named by number or by a unique part of their label. **Prefer the label.** Lists get new numbers after every pick.
 - An answer with `notReady` is not an error: call `game_wait`.
 - An honest run uses no `test_...` tool and no `seed`. If one was used, say so with the result.
@@ -36,20 +36,46 @@ People may be watching. The panel in the game shows them your plan and your last
 |---|---|
 | Card choices | The clover replaces all the cards, once per choice. By cost or by tribe the card is unseen until taken. |
 | Sigil transfer (stones) | First the card that gets the sigils, then the card that is destroyed for them, then confirm. A card that already got a sigil here cannot be used again, for either side. |
-| Campfire | Warming again raises the gain and the risk: the card can be eaten. |
+| Campfire | The fire gives either 1 power or 2 health. The first warming is safe. A second one gives the same again, at a 50% risk that the card is eaten. There is no third. If the eaten card had Touch of Death, the survivors die of it and later fires are safe. |
 | Backpack | Fills every free slot, so there may be several picks. With a full pack you get the Pack Rat card. |
-| Woodcarver | A head and a base make a totem, and it works on every card of the tribe. Spare parts are kept: at the next visit any head goes with any base. |
-| Trapper, trader | Teeth buy pelts at the trapper, pelts buy cards at the trader. Pelts are dead cards until then. |
+| Woodcarver | One piece per visit; a head and a base make a totem. See [Totems](#totems). |
+| Trapper, trader | The trapper gives a Rabbit Pelt for nothing and sells more pelts for teeth. The trader takes every pelt you have, one card for each: a Rabbit Pelt buys one of eight cards, a Wolf Pelt one of eight with an extra sigil, a Golden Pelt one of four rare cards. Pelts are dead cards until then. |
 | Cave trial | Three cards of your deck are drawn for the trial you choose, and a pass offers cards with extra sigils. Choose the trial most of your deck passes. |
-| Bone altar | Gives up a card for a boon. |
-| Mycologists | Merge two of the same card. Without a pair there is nothing to merge. |
+| Bone altar | Gives up a card for a boon: 1 more bone at the start of every battle, or 8 for a Black Goat. A pelt gives nothing. |
+| Mycologists | Merge two of the same card into one with the power and health of both. Without a pair they offer a plain copy of one of up to three cards of your deck. |
+| Prospector's boulders | Break one of three. All are alike: mostly an insect card, one time in three a Golden Pelt. |
+| Goobert | Adds a copy of a card you choose, with one thing off: 1 power or 2 health more or less, or another sigil in place of an added one. |
+| Rare card | One of three, after each of the three bosses. |
 | Nameless card of static | Becomes a random card each time it is drawn. |
+
+## Cards
+
+An answer gives a card's `cost`, `attack`, `health`, `sigils`, `tribes` and `notes`. `run_status` shows the whole deck. No tool looks up a card by its name: you know a card once it was offered or played.
+
+- **Blood** is paid with cards on your side of the board, 1 for each. Terrain and pelts cannot be sacrificed.
+- **Bones** come from your own cards that die, 1 for each, sacrificed ones included. Leshy's dead give none, except with Bone King or Scavenger. A card that costs bones needs an empty slot and no sacrifice.
+- **Free** cards, such as Squirrels, need only an empty slot.
+- A card strikes in the turn it is played. One with 0 power does not strike.
+- Damage stays on a card until the battle ends. What an event changed on it stays for the run.
+- When your card kills with more damage than needed, the rest hits the card queued behind. Leshy's excess on your cards is lost.
+- When both piles are empty, a Starvation joins Leshy's side every turn, each stronger than the last (in Leshy's last phase the moon gains power instead). A small deck has to win before that.
+
+## Totems
+
+- **Getting one takes two visits** to a woodcarver: each time you take one of three pieces, heads and bases mixed. While you lack one of the two, it is on offer.
+- **The head is a tribe:** Bird, Canine, Hooved, Insect or Reptile. Take the one most of your good cards have. A card without `tribes` (a Stoat) never gets anything.
+- **The base is a sigil.** It goes on every card of the tribe, so take one that is good on all of them. See the drawbacks under [Sigils](#sigils).
+- **Only one totem works at a time.** With a third piece you choose anew at each visit, and any head goes with any base. When there is no room for another piece, you get a card instead.
+- **It works in battle only:** a card gets the sigil when it is drawn or comes onto your side. A card that has the sigil already gains nothing, and a totem's sigil cannot be passed on at the stones.
+- `run.totem` is your totem, `totemPieces` in `run_status` are the parts you own.
+
+**Leshy has totems too:** in a `totem battle` on the map, and with challenges in every battle or at the bosses. `battle.opponent.totem` names the `tribe` and what it `gives`. All his cards of that tribe have the sigil, the queued ones included, so read it before your first turn. His totem does nothing for your cards, nor yours for his.
 
 ## Battles
 
 - The scales decide: `damageToWin` and `damageToLose`. What you overshoot turns into teeth.
 - **You strike first.** After the bell your cards attack from left to right, then the opponent's queued cards move down into empty slots *and attack at once*. Plan against the queue, not only against the board.
-- Every turn starts with one draw: the deck or the squirrels. Nothing can be played without blood, so do not leave a turn with only costly cards in hand and an empty board.
+- Every turn starts with one draw: the deck or the squirrels. Only free cards and cards that cost bones can be played on an empty board: when the hand holds nothing but blood cards, draw a squirrel.
 - `battle_play_card` with `sacrifices` pays with cards on the board, and the new card may go into a slot that this frees: Squirrel, then Black Goat on it, then a two-blood card on that, all in one turn.
 - Bones are kept for the whole battle, never beyond it.
 - Items are for winning a turn sooner. A one-turn win costs no health and gives the opponent no turn.
@@ -61,6 +87,70 @@ What won battles:
 - A card that is submerged in your turn does not block: your card opposite it strikes the opponent directly.
 - A small deck. Destroying weak cards at the stones is worth as much as the sigil.
 - Child 13 pays for a card and survives. Each sacrifice switches it between 0/1 and an airborne 2/1.
+
+## Sigils
+
+`rulebook` has the rule of each. This is what the rule does not say, and whom it helps. It is read from the game's code, and most of it has not been tried in a run yet.
+
+- A sigil works for the side its card is on, with one exception: **a card made "in your hand" and the bones a sigil gives go to you, even from Leshy's card.**
+- Each side's turn runs in this order: Waterborne cards surface and Fledglings grow, cards are played, they strike from left to right, then Sprinter and Hefty move and Waterborne cards submerge.
+
+| Sigil | On your card | On Leshy's card |
+|---|---|---|
+| Airborne | Strikes over every card without Mighty Leap. It still blocks ordinary strikers itself. | Strikes over your blockers. Keep a Mighty Leap for it. |
+| Mighty Leap | Blocks Airborne strikers as well. | Stops your fliers: strike in another slot. |
+| Waterborne | **Does not block:** in his turn he strikes you through it. Nothing strikes it either. | Your card opposite strikes him directly, but cannot kill it. Block it and let Sharp Quills hurt it. |
+| Repulsive | The best blocker: only an Airborne card gets past it. | Your card opposite does nothing. Use an Airborne one, or another slot. |
+| Guardian | Moves in front of what he plays, and leaves its slot open. | Moves in front of what you play. Play the card that should strike directly first, and a cheap one opposite an empty slot last. |
+| Burrower | Takes the strikes on your empty slots, and can take several in a turn. | Takes your strikes on empty slots. Airborne ones pass, unless it has Mighty Leap too. |
+| Sharp Quills | 1 damage back for each strike, also for the one that kills it. | Your strikers with 1 health die of it. |
+| Touch of Death | Kills whatever it damages, whatever its health. Needs 1 power. | Kills your best blocker: put a Squirrel there. Made Of Stone is immune, and Armored holds off the first hit. |
+| Stinky | An opposing card with 1 power does not strike at all. | Weakens your card opposite: put a strong one or a mere blocker there. |
+| Annoying | **A drawback:** the card opposite gets 1 power. | A gift to your card opposite. |
+| Leader | 1 power for each neighbour, none for itself. Two Leaders add up. Best in a middle slot. | Kill it first. |
+| Bifurcated Strike | **Skips the slot in front**, and in an outer slot strikes only once. | Its opposite slot is safe, the two beside it are not. |
+| Trifurcated Strike | Three strikes, two in an outer slot. | Block all three slots, or kill it. |
+| Sprinter, Hefty | Moves after striking, so in his turn it blocks another slot. Hefty pushes your other cards along. | Moves after his attack. In your turn it stands where you see it. |
+| Loose Tail | The first strike hits only the tail, if a slot beside is empty (right, else left). | Your first strike is lost on the tail. |
+| Fledgling | Grows at the start of your next turn, some cards later. What events added stays. | Kill it before his next turn. |
+| Unkillable | Comes back to the hand after every death, sacrifices too: blood and a bone again and again. | Killing it puts a copy in **your** hand. |
+| Bees Within | A Bee (1/1 Airborne) for each hit. | Your hits put the Bee in **your** hand. |
+| Bone King | 4 bones, also when sacrificed. | The 4 bones are **yours**. |
+| Steel Trap | When killed, takes the card opposite with it. Not when sacrificed. | Kills your card opposite, whoever struck. Have a cheap one there; the pelt is **yours**. |
+| Frozen Away | The card inside comes out when it is killed, not when it is sacrificed. | Killing it leaves another card in the slot. |
+| Corpse Eater | Comes from the hand for nothing when a card of yours dies in combat, not by a sacrifice. | - |
+| Many Lives | Pays blood again and again, but **frees no slot** for the new card. | - |
+| Worthy Sacrifice | Pays 3 blood. | - |
+| Fecundity | One copy only: in Kaycee's Mod the copy has no Fecundity. | - |
+| Dam Builder, Bellist | Fills the empty slots beside it. What it makes has the card's other sigils. | More blockers. |
+| Trinket Bearer | Nothing with a full pack: use an item first. | - |
+| Brittle | **A drawback:** dies after its first attack. | Block that one attack. |
+| Amorphous | Another sigil each time it is drawn. | - |
+| Omni Strike, Tidal Lock (the moon) | - | It strikes every card you have, and only once directly on an empty board. Your Squirrels and Rabbits are taken at the start of its turn. |
+
+These come with cards that Kaycee's Mod unlocks later, and are in the `rulebook` only from then on:
+
+| Sigil | On your card | On Leshy's card |
+|---|---|---|
+| Armored | The first damage does nothing, Touch of Death included. | Strike it with a weak card first: yours strike from left to right. |
+| Blood Lust | 1 power for each kill, until the battle ends. The Hodag keeps it for the run. | Every card it kills makes it stronger: do not feed it Squirrels. |
+| Bone Digger | 1 bone at the end of each of your turns. | The bones are **yours**. |
+| Brood Parasite | **Puts an egg on Leshy's side**, if the slot opposite is empty: it blocks your card, and one in ten is a Raven Egg. | The egg lands on your side. |
+| Double Strike | Strikes twice in front. If the first kills the blocker, the second hits Leshy. | A weak blocker stops only the first strike. |
+| Finical Hatchling | Hatches when drawn, if the deck has power 1 to 5, health 1 to 5 and all five tribes. | - |
+| Morsel | Sacrificed, it adds its power and health to the card it pays for, for this battle. | - |
+| Rampager | Moves after striking and swaps places with a card in the way. | Changes which of his cards stands opposite yours. |
+| Scavenger | Each of Leshy's dead gives you a bone. | The same: the bones are **yours**. |
+
+Worth building with the stones or a totem:
+
+- Sharp Quills and Touch of Death: whatever strikes the card dies.
+- Touch of Death and Bifurcated or Trifurcated Strike: a kill in every slot struck.
+- Many Lives and Worthy Sacrifice: 3 blood every time, for good.
+- Unkillable on a card that costs no blood: a sacrifice that never runs out.
+- Airborne on the card with the most power.
+
+Not worth it: Waterborne or Sprinter on a card that should hold a slot, Annoying anywhere.
 
 ## Bosses
 

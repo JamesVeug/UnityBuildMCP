@@ -8,16 +8,21 @@ namespace UnityMcp.Control;
 /// <summary>The rulebook on the table: sigils, items, boons and tribes, looked up by name.</summary>
 internal static class Rulebook
 {
+    /// <summary>As the game's own book has it (RuleBookInfo): the sigils of Kaycee's Mod cards are in it once such a card is unlocked.</summary>
+    private static bool IsListed(List<AbilityMetaCategory> categories, Func<bool> isUnlocked) =>
+        categories.Contains(AbilityMetaCategory.Part1Rulebook)
+        || (categories.Contains(AbilityMetaCategory.AscensionUnlocked) && SaveFile.IsAscension && isUnlocked());
+
     public static object Look(HttpRequest request)
     {
         string wanted = Words.Key(request.Str("name", ""));
         List<(string Kind, string Name, string Text)> entries = new();
-        foreach (AbilityInfo info in ScriptableObjectLoader<AbilityInfo>.AllData.Where(a => a.metaCategories.Contains(AbilityMetaCategory.Part1Rulebook)))
+        foreach (AbilityInfo info in ScriptableObjectLoader<AbilityInfo>.AllData.Where(a => IsListed(a.metaCategories, () => AscensionUnlockSchedule.AbilityIsUnlocked(a.ability))))
         {
             entries.Add(("sigil", Cards.SigilName(info.ability), Cards.SigilText(info.ability)));
         }
 
-        foreach (StatIconInfo info in ScriptableObjectLoader<StatIconInfo>.AllData.Where(a => a.metaCategories.Contains(AbilityMetaCategory.Part1Rulebook)))
+        foreach (StatIconInfo info in ScriptableObjectLoader<StatIconInfo>.AllData.Where(a => IsListed(a.metaCategories, () => AscensionUnlockSchedule.StatIconUnlocked(a.iconType))))
         {
             entries.Add(("power sigil", Localization.Translate(info.rulebookName), Cards.Rule(info.rulebookDescription)));
         }
