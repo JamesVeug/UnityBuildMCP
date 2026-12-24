@@ -77,5 +77,15 @@ What won battles:
 | Date | Run | Result |
 |---|---|---|
 | 2026-12-24 | Vanilla deck, no challenges, no test aids, speed 4 | Three bosses beaten, lost to Leshy in his second phase |
+| 2026-12-24 | One True God deck, everything unlocked (`menu_unlock_all`), no mods, no challenges, no test aids, speed 1, filmed | **Won**, no candle lost, 40 minutes |
+
+What the One True God run taught:
+
+- **One 1-blood card that wins in one turn beats a deck of good cards.** Most stones and fires and the one fusion went onto Mantis God: 1/1 with three strikes at the start, 4/6 with six flying ones at the end, 24 damage a turn. Nine battles and four bosses, no candle lost.
+- **Feed a Ring Worm to a campfire early.** One was eaten in region 2. From then on every fire was safe twice: 4 health at one, 2 power at the next.
+- **The next turn is yours after each candle.** A card that wins in one turn takes two candles before the boss moves once. The Trapper and the Angler fell in two turns, Leshy in four.
+- **Against the Prospector keep three things for the second candle:** the best card, a Squirrel to pay for it, and one empty slot. Gold fills every slot in which you had a card.
+- The hard battles were those in which Mantis God came late or not at all. A deck grows with every card choice on the way, so take cards that cost one blood or find another card, and keep Magpie's Glass for Leshy.
+- Spend an item as soon as it saves a candle. The pack was filled again at the next backpack.
 
 The same seed gives the same map only from the same save: the penalty for given-up runs changes the start.

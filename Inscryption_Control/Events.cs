@@ -337,6 +337,12 @@ internal static class Events
             return Flow.Moment.Wait("Event", "the cards are being turned over");
         }
 
+        // The old cards can still be clicked for a moment after the clover
+        if (UnityEngine.Object.FindObjectsOfType<CardSingleChoicesSequencer>().Any(s => s.choicesRerolled && s.chosenReward == null))
+        {
+            return Flow.Moment.Wait("Event", "the clover is replacing the cards");
+        }
+
         List<Choice> choices = Choices(null);
         return choices.Count == 0
             ? Flow.Moment.Wait("Event", "nothing to choose yet")

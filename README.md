@@ -28,6 +28,7 @@ claude mcp add inscryption -- dotnet <this folder>\Inscryption_McpBridge\bin\Rel
 | The game folder | `InscryptionPath` | `INSCRYPTION_PATH` | `C:\Program Files (x86)\Steam\steamapps\common\Inscryption` |
 | The mod manager's profile: BepInEx is copied from it, mods are taken from it | | `INSCRYPTION_PROFILE_PATH` | `%AppData%\Thunderstore Mod Manager\DataFolder\Inscryption\profiles\Default` |
 | The port of instance 1 (instance 2 has the next one, and so on) | | `INSCRYPTION_CONTROL_PORT` | `8795` |
+| `ffmpeg.exe`, only for videos | | `FFMPEG_PATH` | the one on the `PATH` |
 
 Set the build property in a `Directory.Path.props` beside `Directory.Build.props` (git-ignored).
 
@@ -52,6 +53,7 @@ Every action returns once the game waits for the next decision: `done` (what was
 | `run_options`, `run_start`, `run_continue`, `run_status` | Starter decks and challenges; a new run (with one in progress it refuses until `on_existing` says `continue` or `abandon`); the run in progress; the run in full, every card of the deck. |
 | `rulebook`, `dialogue` | What the rulebook says about a sigil, item or boon; the last lines said. |
 | `commentary` | The panel in the game for whoever watches: set the `plan`, add a `thought`, or set how long moves `pause` for it ([Watching a run](#watching-a-run)). |
+| `video_start`, `video_stop`, `video_status` | A video of the game with its sound ([Filming a run](#filming-a-run)). |
 | `map_go` | Take one of the open paths. `map.ahead` shows the nodes in sight and where they lead. |
 | `event_choose` | Choose in an event, whichever it is: card choices, campfire, sacrifice stones, bone altar, backpack, woodcarver, trapper, trader, cave trial, boulders, mycologists, Goobert, a rare card. An event a mod adds offers what can be clicked in it. |
 | `battle_status`, `battle_draw`, `battle_play_card`, `battle_use_item`, `battle_activate_sigil`, `battle_end_turn` | The battle as on the table; draw from the deck or the squirrels; play a card into a slot with its sacrifices; use an item on a target; use an activated sigil on a card in play (mods bring them); ring the bell. |
@@ -69,7 +71,23 @@ A panel on the right of the game shows what the one playing is up to: the plan o
 - Every move on the map, in events and in battles takes a `thought`, which is shown before the move is made. `commentary` sets the plan, and says what belongs to no move.
 - A move waits until its comment can be read: 1 to 4 real seconds, whatever the game's speed. `commentary {"pause": 0}` turns the wait off until the game closes; `Pause` in `Run\BepInEx\config\a.inscryption.control.cfg` changes it for good.
 - F8 in the game hides the panel and shows it again (`Hide Key` in the same file). While it is hidden no move waits.
-- The panel takes no clicks. Screenshots and recordings show it.
+- The panel takes no clicks. Screenshots and videos show it.
+
+## Filming a run
+
+```
+video_start {"folder": "C:/Videos/my-run"}     without a folder: Videos\Inscryption\<date and time>
+...                                            play, at game_speed 1: the sound of a faster game is not worth hearing
+video_stop                                     joins picture and sound into run.mp4
+python scripts/cut_video.py C:/Videos/my-run   run_cut.mp4, without the time in which the game only waited for a move
+```
+
+- **Needs** [ffmpeg](https://ffmpeg.org/) with libx264. The cutting script also needs Python with numpy.
+- Only the game is filmed and heard: no other window, no other program, and its own window may be covered. A minimized window was not tried.
+- The picture is 1080p at 30 frames a second, or the window's height if that is less (`height`, `fps`).
+- The sound is as loud as the game's own volume options. `video_stop` makes the whole video louder by one factor, up to where nothing clips.
+- The folder also keeps `video.mkv`, `audio.wav` and `moves.txt` (when the game waited and when a move came), which the script cuts from. After that they can go. The run of 40 minutes took 1.0 GB for the picture, 0.46 GB for the sound and 1.1 GB for `run.mp4`; without the waiting it was 28 minutes and 0.7 GB.
+- Call `video_stop` before `game_quit`: only it makes `run.mp4`.
 
 ## Your save
 

@@ -51,6 +51,10 @@ internal static class Api
         router.Add("POST", "/battle/accept_surrender", "Take the olive branch the opponent offers", _ => Battle.AcceptSurrender());
 
         router.Add("POST", "/commentary", "Put a {plan} or a {thought} on the panel for whoever watches; {pause: 0-10}: seconds a move waits at most for it to be read", Commentary.Say);
+        router.Add("POST", "/video/start", "Record the picture and the game's own sound into {folder}: video.mkv, audio.wav, moves.txt; {ffmpeg: its path, fps: 30, height: 1080, encoder: ffmpeg's options}",
+            r => Video.Start(r, mainThread));
+        Runs("/video/stop", "Stop the video; answers once its files are complete", Video.Stop);
+        router.Add("GET", "/video", "The video being recorded: seconds, frames, sound", _ => Video.Status());
         router.Add("POST", "/speed", "Game speed: {speed: 0.1-10}", r =>
         {
             Speed.Set(r.Float("speed"));

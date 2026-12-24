@@ -105,6 +105,7 @@ internal static class Commentary
 
         if (letters > 0)
         {
+            Video.Waits(false);
             s_ReadUntil = Time.unscaledTime + Mathf.Min(s_Pause, Mathf.Max(1f, letters * SecondsPerLetter));
         }
 

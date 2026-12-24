@@ -133,6 +133,11 @@ internal static class Flow
     public static IEnumerator WhenReady(HttpRequest request, Action<HttpResponse> respond)
     {
         float timeout = Mathf.Clamp(request.Float("timeout", 20f), 0f, 25f);
+        if (timeout == 0f)
+        {
+            Video.Waits(false); // the bridge looks once before each move
+        }
+
         int since = request.Int("since", Dialogue.LastId);
         float start = Time.unscaledTime;
         float stableFrom = start;
@@ -162,6 +167,11 @@ internal static class Flow
             if (!ready && Time.unscaledTime - start < timeout)
             {
                 continue;
+            }
+
+            if (ready && timeout > 0f)
+            {
+                Video.Waits(true);
             }
 
             HttpResponse response;
