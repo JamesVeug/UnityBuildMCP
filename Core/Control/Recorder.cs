@@ -71,18 +71,10 @@ internal static class Recorder
 
             next += s_Interval;
             yield return new WaitForEndOfFrame();
-            Texture2D full = null;
-            Texture2D scaled = null;
+            Texture2D image = null;
             try
             {
-                full = ScreenCapture.CaptureScreenshotAsTexture();
-                Texture2D image = full;
-                if (full.width > s_Width)
-                {
-                    scaled = Downscale(full, s_Width, Mathf.Max(2, Mathf.RoundToInt(full.height * (s_Width / (float)full.width)) / 2 * 2));
-                    image = scaled;
-                }
-
+                image = Screenshot.Take(s_Width, evenHeight: true);
                 File.WriteAllBytes(Path.Combine(s_Folder, $"frame_{s_Frames:D5}.jpg"), image.EncodeToJPG(80));
                 s_Frames++;
             }
@@ -92,14 +84,9 @@ internal static class Recorder
             }
             finally
             {
-                if (full != null)
+                if (image != null)
                 {
-                    UnityEngine.Object.Destroy(full);
-                }
-
-                if (scaled != null)
-                {
-                    UnityEngine.Object.Destroy(scaled);
+                    UnityEngine.Object.Destroy(image);
                 }
             }
 
@@ -108,26 +95,6 @@ internal static class Recorder
             {
                 next = Time.realtimeSinceStartup;
             }
-        }
-    }
-
-    private static Texture2D Downscale(Texture2D source, int width, int height)
-    {
-        RenderTexture target = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32);
-        RenderTexture previous = RenderTexture.active;
-        try
-        {
-            Graphics.Blit(source, target);
-            RenderTexture.active = target;
-            Texture2D result = new(width, height, TextureFormat.RGB24, false);
-            result.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-            result.Apply();
-            return result;
-        }
-        finally
-        {
-            RenderTexture.active = previous;
-            RenderTexture.ReleaseTemporary(target);
         }
     }
 }

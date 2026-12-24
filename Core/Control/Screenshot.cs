@@ -15,18 +15,10 @@ internal static class Screenshot
         // The frame is only complete (UI included) at the end of the frame
         yield return new WaitForEndOfFrame();
 
-        Texture2D full = null;
-        Texture2D scaled = null;
+        Texture2D image = null;
         try
         {
-            full = ScreenCapture.CaptureScreenshotAsTexture();
-            Texture2D image = full;
-            if (full.width > maxWidth)
-            {
-                scaled = Downscale(full, maxWidth, Mathf.Max(1, Mathf.RoundToInt(full.height * (maxWidth / (float)full.width))));
-                image = scaled;
-            }
-
+            image = Take(maxWidth);
             byte[] bytes = png ? image.EncodeToPNG() : image.EncodeToJPG(quality);
             respond(HttpResponse.Bytes(bytes, png ? "image/png" : "image/jpeg"));
         }
@@ -36,25 +28,59 @@ internal static class Screenshot
         }
         finally
         {
-            if (full != null)
+            if (image != null)
             {
-                UnityEngine.Object.Destroy(full);
-            }
-
-            if (scaled != null)
-            {
-                UnityEngine.Object.Destroy(scaled);
+                UnityEngine.Object.Destroy(image);
             }
         }
     }
 
-    private static Texture2D Downscale(Texture2D source, int width, int height)
+    /// <summary>At the end of a frame: that frame, at most <paramref name="maxWidth"/> wide. The caller destroys it.</summary>
+    public static Texture2D Take(int maxWidth, bool evenHeight = false)
+    {
+        RenderTexture shared = Video.Frame(); // a video has the frame already, and Unity gives it only once
+        Texture2D full = shared == null ? ScreenCapture.CaptureScreenshotAsTexture() : null;
+        if (shared == null && full == null)
+        {
+            throw new InvalidOperationException("Unity gave no picture of this frame (something else captured it): try again");
+        }
+
+        Texture source = shared != null ? shared : full;
+        if (full != null && full.width <= maxWidth)
+        {
+            return full;
+        }
+
+        try
+        {
+            int width = Mathf.Min(maxWidth, source.width);
+            int height = Mathf.Max(1, Mathf.RoundToInt(source.height * (width / (float)source.width)));
+            return Read(source, width, evenHeight ? Mathf.Max(2, height / 2 * 2) : height, upsideDown: shared != null);
+        }
+        finally
+        {
+            if (full != null)
+            {
+                UnityEngine.Object.Destroy(full);
+            }
+        }
+    }
+
+    private static Texture2D Read(Texture source, int width, int height, bool upsideDown)
     {
         RenderTexture target = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32);
         RenderTexture previous = RenderTexture.active;
         try
         {
-            Graphics.Blit(source, target);
+            if (upsideDown)
+            {
+                Graphics.Blit(source, target, new Vector2(1f, -1f), new Vector2(0f, 1f));
+            }
+            else
+            {
+                Graphics.Blit(source, target);
+            }
+
             RenderTexture.active = target;
             Texture2D result = new Texture2D(width, height, TextureFormat.RGB24, false);
             result.ReadPixels(new Rect(0, 0, width, height), 0, 0);
