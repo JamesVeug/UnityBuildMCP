@@ -51,6 +51,7 @@ Every action returns once the game waits for the next decision: `done` (what was
 | `menu_open`, `menu_click`, `menu_unlock_all` | The Kaycee's Mod menu from anywhere; an option of its screens (stats, the screens after a run); every deck, challenge, card and item unlocked in the harness's save, for when it is asked for. |
 | `run_options`, `run_start`, `run_continue`, `run_status` | Starter decks and challenges; a new run (with one in progress it refuses until `on_existing` says `continue` or `abandon`); the run in progress; the run in full, every card of the deck. |
 | `rulebook`, `dialogue` | What the rulebook says about a sigil, item or boon; the last lines said. |
+| `commentary` | The panel in the game for whoever watches: set the `plan`, add a `thought`, or set how long moves `pause` for it ([Watching a run](#watching-a-run)). |
 | `map_go` | Take one of the open paths. `map.ahead` shows the nodes in sight and where they lead. |
 | `event_choose` | Choose in an event, whichever it is: card choices, campfire, sacrifice stones, bone altar, backpack, woodcarver, trapper, trader, cave trial, boulders, mycologists, Goobert, a rare card. An event a mod adds offers what can be clicked in it. |
 | `battle_status`, `battle_draw`, `battle_play_card`, `battle_use_item`, `battle_activate_sigil`, `battle_end_turn` | The battle as on the table; draw from the deck or the squirrels; play a card into a slot with its sacrifices; use an item on a target; use an activated sigil on a card in play (mods bring them); ring the bell. |
@@ -60,6 +61,15 @@ Every action returns once the game waits for the next decision: `done` (what was
 | `screenshot`, `record_start`, `record_stop`, `record_status`, `hierarchy`, `hierarchy_find`, `ui_list_buttons`, `ui_click` | The core's own tools, the same for every game. |
 
 Without an MCP client: `scripts/mcp.sh <tool> '<json>'` (Git Bash).
+
+## Watching a run
+
+A panel on the right of the game shows what the one playing is up to: the plan on top, the last thoughts below it, the newest at the bottom. It is empty until something is said, and a new run empties it.
+
+- Every move on the map, in events and in battles takes a `thought`, which is shown before the move is made. `commentary` sets the plan, and says what belongs to no move.
+- A move waits until its comment can be read: 1 to 4 real seconds, whatever the game's speed. `commentary {"pause": 0}` turns the wait off until the game closes; `Pause` in `Run\BepInEx\config\a.inscryption.control.cfg` changes it for good.
+- F8 in the game hides the panel and shows it again (`Hide Key` in the same file). While it is hidden no move waits.
+- The panel takes no clicks. Screenshots and recordings show it.
 
 ## Your save
 

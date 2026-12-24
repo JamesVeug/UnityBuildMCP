@@ -50,6 +50,7 @@ internal static class Api
         router.Add("POST", "/battle/cancel", "Take back a card, item or sigil that is not final yet", _ => Battle.Cancel());
         router.Add("POST", "/battle/accept_surrender", "Take the olive branch the opponent offers", _ => Battle.AcceptSurrender());
 
+        router.Add("POST", "/commentary", "Put a {plan} or a {thought} on the panel for whoever watches; {pause: 0-10}: seconds a move waits at most for it to be read", Commentary.Say);
         router.Add("POST", "/speed", "Game speed: {speed: 0.1-10}", r =>
         {
             Speed.Set(r.Float("speed"));

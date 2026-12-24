@@ -19,5 +19,6 @@ public static class GameInfo
         "Typical flow: game_launch (starts the game and waits for the Kaycee's Mod menu), run_options and run_start, then follow `state.next`, which names the tool for " +
         "the decision the game waits for: map_go on the map, event_choose in events, battle_draw / battle_play_card / battle_use_item / battle_end_turn in battles; " +
         "game_quit at the end (the run is kept, as it was on the map). Every action returns once the game waits for the next decision, with what was said meanwhile and the new state. " +
+        "People may be watching the game: `commentary` puts your plan on a panel in it, and `thought` on a move says why you make it. " +
         "The state holds only what a player can see. Tools named test_* are cheats for trying out cards and mods: use them only when the user asks for a test, not to win a run.";
 }

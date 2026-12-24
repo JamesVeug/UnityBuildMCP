@@ -15,6 +15,16 @@ How to play Kaycee's Mod with the tools, and what the runs so far taught. The to
 - An honest run uses no `test_...` tool and no `seed`. If one was used, say so with the result.
 - `game_speed` 4 is comfortable; 8 works.
 
+## Commentary
+
+People may be watching. The panel in the game shows them your plan and your last thoughts.
+
+- **Set the plan** with `commentary` right after `run_start` or `run_continue`, and again when it changes: what the deck is built around, what comes next, what the boss needs.
+- **Give a `thought` at key decisions:** each path, each event pick, and the first move of each battle turn, for the whole turn. Routine moves stay silent.
+- One or two plain sentences: what you do, why, and what worries you. No tool names, no numbers of choices.
+- After a battle that was close or lost, and at the end of the run, say with `commentary` what decided it.
+- Only what a player can see, as everywhere.
+
 ## The map
 
 - `map.ahead` shows the nodes in sight and where each leads. Look two or three nodes ahead before choosing a side.

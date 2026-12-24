@@ -268,6 +268,7 @@ internal static class Menu
             }
         }
 
+        Commentary.Clear();
         ToStart();
         bool confirm = SavedRun != null;
         yield return Step(AscensionMenuScreens.Screen.Start, () => start.newRunText, "new run");

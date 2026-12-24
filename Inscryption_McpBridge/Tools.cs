@@ -13,6 +13,9 @@ public sealed partial class Tools
         Prop instanceProp = new("instance", "integer", "Which copy of the game: 1 (port 8795), 2 (8796, with a save of its own), and so on. Default: the selected instance.");
         Prop rulesProp = new("rules", "boolean", "Add the rulebook's words for the sigils and items in the state (default false for actions, true for status tools).");
 
+        Prop thoughtProp = new("thought", "string", "Shown on the panel in the game before the move, for whoever watches: what you do, why, and what worries you, in one or two plain sentences (240 letters). " +
+                                                    "At key decisions: each path, each event pick, once per battle turn. Leave it out for routine moves.");
+
         // ---- process ----
         Add("game_launch",
             "Start Inscryption if it is not running, and wait for the Kaycee's Mod menu. It runs from the harness's own BepInEx folder and save (Run\\ in the repository): the player's " +
@@ -69,14 +72,23 @@ public sealed partial class Tools
         Add("dialogue", "The last lines that were said (dialogue advances by itself).", args => Get("/dialogue", Pick(args, "count")),
             new Prop("count", "integer", "How many (default 20)."));
 
+        Add("commentary", "The panel in the game that tells whoever watches what you plan and think. Set the plan once a run has started (a new run empties the panel) and when it changes; " +
+                          "say here what belongs to no move: how a battle went, the run's result. For a move, use its own `thought`. Without arguments: what is on the panel.",
+            args => Post("/commentary", Pick(args, "thought", "plan", "pause")),
+            new Prop("plan", "string", "Stays on top until replaced: what you build towards and what comes next, up to 300 letters in 6 lines. Empty takes it away."),
+            new Prop("thought", "string", "Goes below the plan, under the earlier ones: one or two plain sentences (240 letters)."),
+            new Prop("pause", "number", "Seconds a move waits at most for a new comment to be read, 0 to 10; a short one takes less. 0 for fast runs. Stays until the game closes (default 4)."));
+
         // ---- map and events ----
         Add("map_go", "On the map: take one of the open paths (map.choices; map.ahead shows what lies further).", args => Act("/map/go", args, "choice", "node"),
             new Prop("choice", "string", "The choice's number, or its kind when only one fits (\"campfire\")."),
             new Prop("node", "integer", "Or the node's id."),
+            thoughtProp,
             rulesProp);
         Add("event_choose", "In an event (cards to pick, campfire, stones, trapper, trader, woodcarver, ...): choose one of event.choices. An event takes several: pick from the deck, then confirm.",
             args => Act("/event/choose", args, "choice"),
             new Prop("choice", "string", "The choice's number, or its label or a part that only one has.", true),
+            thoughtProp,
             rulesProp);
 
         // ---- battle ----
@@ -84,30 +96,35 @@ public sealed partial class Tools
                              "piles, a pending choice; with the rulebook's words.", async _ => Compact(await m_Game.Json("GET", "/state?rules=true")));
         Add("battle_draw", "Draw this turn's card: from your deck, or a squirrel from the side pile.", args => Act("/battle/draw", args, "from"),
             new Prop("from", "string", "Which pile.", true, ["deck", "squirrels"]),
+            thoughtProp,
             rulesProp);
         Add("battle_play_card", "Play a card from the hand into one of your slots, with the cards to sacrifice when it costs blood. Checked first: nothing is sacrificed for a play that cannot be made.",
             args => Act("/battle/play_card", args, "card", "slot", "sacrifices"),
             new Prop("card", "string", "Its number in the hand, or its name.", true),
             new Prop("slot", "integer", "Your slot, 1 to 4 from the left: empty, or one you sacrifice.", true),
             new Prop("sacrifices", "array", "Slots of the cards to sacrifice, exactly enough for the blood cost.", false, null, "integer"),
+            thoughtProp,
             rulesProp);
         Add("battle_use_item", "Use an item in your turn.", args => Act("/battle/use_item", args, "item", "target", "side"),
             new Prop("item", "string", "Its name.", true),
             new Prop("target", "integer", "For one that is aimed (scissors, hook, ...): the slot, 1 to 4. Left out, battle_choose answers afterwards."),
             new Prop("side", "string", "Whose slot, when both can be aimed at.", false, ["yours", "opponent"]),
+            thoughtProp,
             rulesProp);
         Add("battle_activate_sigil", "Use an activated sigil of your card in play, in your turn (mods bring them): board[].yours.canActivate lists those that can be used now, cannotActivate says why the others cannot. " +
                                      "Some then ask for a target or for blood: battle_choose.", args => Act("/battle/activate_sigil", args, "slot", "sigil"),
             new Prop("slot", "integer", "The slot of your card, 1 to 4 from the left.", true),
             new Prop("sigil", "string", "The sigil's name. Needed only when the card has more than one to activate."),
+            thoughtProp,
             rulesProp);
-        Add("battle_end_turn", "Ring the bell: your cards attack, then the opponent plays. Returns at your next decision.", args => Act("/battle/end_turn", args), rulesProp);
+        Add("battle_end_turn", "Ring the bell: your cards attack, then the opponent plays. Returns at your next decision.", args => Act("/battle/end_turn", args), thoughtProp, rulesProp);
         Add("battle_choose", "Answer a pending choice in battle.choices: a target, a card a sigil lets you search for, a trade in the Trapper's fight.", args => Act("/battle/choose", args, "choice"),
             new Prop("choice", "string", "The choice's number, or its label or a part that only one has.", true),
+            thoughtProp,
             rulesProp);
         Add("battle_cancel", "Take back a card, item or sigil that is not final yet (before its sacrifices are made).", args => Act("/battle/cancel", args));
         Add("battle_accept_surrender", "Take the olive branch when the opponent offers to surrender (battle.opponent.offersSurrender): the battle ends as won, without overkill teeth.",
-            args => Act("/battle/accept_surrender", args));
+            args => Act("/battle/accept_surrender", args), thoughtProp);
 
         // ---- test aids ----
         Add("test_give_card", "TEST AID (a cheat): add a card to the deck, or to the hand in your turn of a battle.", args => Act("/test/give_card", args, "card", "to", "sigils"),
@@ -146,18 +163,43 @@ public sealed partial class Tools
 
     // ---- actions ----
 
-    /// <summary>Makes a move, then waits for the next decision: what was done, what was said, the state.</summary>
+    /// <summary>Makes a move, then waits for the next decision: what was done, what was said, the state. Its thought comes first, with time to read it.</summary>
     private async Task<JsonObject> Act(string path, JsonObject args, params string[] keys)
     {
-        int lastLine = (await Wait(0, false, null))?["lastLine"]?.GetValue<int>() ?? 0;
+        string? note = await Think(args);
+        JsonNode? before = await Wait(0, false, null);
+        int lastLine = before?["lastLine"]?.GetValue<int>() ?? 0;
+        if (before?["reading"]?.GetValue<double>() is { } reading)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(reading, 0, 10)));
+        }
+
         JsonNode? done = await m_Game.Json("POST", path, Pick(args, keys));
-        return await Next(done, args, lastLine);
+        return await Next(done, args, lastLine, note);
+    }
+
+    /// <summary>Puts a move's thought on the panel. Returns what is to be said about that, if anything: a comment never stops a move.</summary>
+    private async Task<string?> Think(JsonObject args)
+    {
+        if (string.IsNullOrWhiteSpace(Str(args, "thought")))
+        {
+            return null;
+        }
+
+        try
+        {
+            return (await m_Game.Json("POST", "/commentary", Pick(args, "thought")))?["note"]?.GetValue<string>();
+        }
+        catch (ToolException e)
+        {
+            return $"the thought was not shown: {e.Message}";
+        }
     }
 
     private Task<JsonNode?> Wait(double seconds, bool rules, int? since) => m_Game.Json("GET",
         $"/wait?timeout={seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)}&rules={(rules ? "true" : "false")}" + (since != null ? $"&since={since}" : ""));
 
-    private async Task<JsonObject> Next(JsonNode? done, JsonObject args, int? since = null)
+    private async Task<JsonObject> Next(JsonNode? done, JsonObject args, int? since = null, string? commentary = null)
     {
         DateTime deadline = DateTime.UtcNow.AddSeconds(Num(args, "timeout", 90));
         bool rules = Bool(args, "rules", false);
@@ -176,6 +218,11 @@ public sealed partial class Tools
         if (done?["done"] is { } what)
         {
             result["done"] = what.DeepClone();
+        }
+
+        if (commentary != null)
+        {
+            result["commentary"] = commentary;
         }
 
         if (answer?["said"] is { } said)

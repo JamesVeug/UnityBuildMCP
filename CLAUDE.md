@@ -47,6 +47,7 @@ scripts/mcp.sh game_status '{}'                    # one tool call without an MC
 | `Sigils.cs` | Activated sigils: which can be used now, and the click on their icon |
 | `Cards.cs`, `Rulebook.cs`, `Words.cs` | Cards, sigils and items in the game's words, without its markup |
 | `Dialogue.cs`, `Speed.cs` | Lines kept and clicked away; the time scale |
+| `Commentary.cs` | The panel with the plan and the thoughts, and how long a move waits for them |
 | `SaveIsolation.cs` | The save kept apart |
 | `TestAids.cs` | The cheats |
 | `Inscryption_McpBridge/Tools.cs` | The MCP tools. `Act()` makes a move and waits for the next decision |

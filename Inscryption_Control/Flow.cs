@@ -175,6 +175,7 @@ internal static class Flow
                     waited = Json.R(Time.unscaledTime - start),
                     said = said.Length > 0 ? said : null,
                     lastLine = Dialogue.LastId,
+                    reading = Commentary.Reading > 0f ? Json.R(Commentary.Reading) : (object)null, // a move waits this long
                     deckChange = ready || timeout == 0 ? State.DeckChange() : null, // timeout 0: before a move, to compare with
                     state,
                 });

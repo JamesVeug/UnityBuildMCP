@@ -71,12 +71,17 @@ def choose_event(event):
 
 rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
 tool("game_speed", speed=a.speed)
+tool("commentary", pause=0)
 state = tool("game_status", rules=True)
 if state["phase"] == "Menu":
     state = tool("run_start", on_existing="abandon") if a.start else tool("run_continue")
 elif a.start:
     tool("menu_open")
     state = tool("run_start", on_existing="abandon")
+
+panel = tool("commentary", plan="Smoke run: every node on the way,\neach battle tipped with the test aids.", thought="Odd letters are shown as they are: 2 < 3 <b>é</b> →")
+if len(panel["thoughts"]) == 0 or panel["note"] or not panel["plan"].startswith("Smoke run"):
+    fail("the commentary panel", panel)
 
 for step in range(a.steps):
     phase, awaiting = state["phase"], state.get("awaiting")
@@ -86,7 +91,8 @@ for step in range(a.steps):
     if awaiting == "path":
         choices = state["map"]["choices"]
         fail("a map with no way on", state) if not choices else None
-        state = tool("map_go", choice=str(pick.choice(choices)["choice"]), rules=True)
+        path = pick.choice(choices)
+        state = tool("map_go", choice=str(path["choice"]), thought=f"Move {step + 1}: on to the {path['kind']}, one of {len(choices)} paths.", rules=True)
         if state["phase"] == "Battle":
             battle = state["battle"]
             print("      ", json.dumps(battle.get("opponent"), ensure_ascii=False), "hand", [c["name"] for c in battle["hand"]], flush=True)

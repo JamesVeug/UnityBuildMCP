@@ -83,6 +83,8 @@ public class ControlPlugin : BaseUnityPlugin
         MainThread.EachFrame += Dialogue.Update;
         MainThread.EachFrame += Flow.Update;
         MainThread.EachFrame += Events.Update;
+        Commentary.Configure(Config, host.transform);
+        MainThread.EachFrame += Commentary.Update;
         MainThread mainThread = host.AddComponent<MainThread>();
         host.AddComponent<ModTools>(); // CoreRoutes.Register reads ModTools.Instance: other plugins' tools
 
