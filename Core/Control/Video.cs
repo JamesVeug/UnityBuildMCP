@@ -15,8 +15,9 @@ namespace UnityMcp.Control;
 /// A video of the game with its sound. The picture is the rendered frame, read back from the graphics card and piped into
 /// ffmpeg; the sound is what the game's AudioListener hears. So it holds the game alone: no other window and no other
 /// program's sound, whether or not the game is on top or its sound is on in Windows.
-/// Into the folder go video.mkv (no sound), audio.wav, and moves.txt: when the game waited for a move and when one came.
-/// The bridge joins the first two.
+/// Into the folder go video.mkv (no sound), audio.wav, and moves.txt: when the game waited for a move and when one came, if the
+/// game's plugin says so (<see cref="Waits"/>). The bridge joins the first two.
+/// Routes: <c>POST /video/start</c>, <c>POST /video/stop</c>, <c>GET /video</c>.
 /// </summary>
 internal static class Video
 {
@@ -26,7 +27,7 @@ internal static class Video
     /// <summary>Frames waiting for ffmpeg at most: when it cannot keep up, frames are left out, and the one before stays longer.</summary>
     private const int Waiting = 12;
 
-    private sealed class Frame
+    private sealed class Picture
     {
         public byte[] Pixels;
         /// <summary>Its place in the video, at a constant frame rate.</summary>
@@ -47,7 +48,7 @@ internal static class Video
 
     private static Process s_Ffmpeg;
     private static Thread s_FrameWriter;
-    private static BlockingCollection<Frame> s_Frames;
+    private static BlockingCollection<Picture> s_Frames;
     private static readonly ConcurrentBag<byte[]> s_Spare = new();
 
     private static Thread s_SoundWriter;
@@ -60,6 +61,9 @@ internal static class Video
 
     private static StreamWriter s_Moves;
     private static bool? s_Waits;
+
+    private static RenderTexture s_Full;
+    private static int s_FullFrame;
 
     public static object Status() => new
     {
@@ -93,6 +97,7 @@ internal static class Video
         s_Captured = s_Skipped = s_Written = s_Samples = 0;
         s_Peak = 0f;
         s_Waits = null;
+        s_FullFrame = -1;
 
         s_Ffmpeg = Process.Start(new ProcessStartInfo(request.Str("ffmpeg", "ffmpeg"),
             $"-hide_banner -loglevel error -y -f rawvideo -pix_fmt rgba -video_size {s_Width}x{s_Height} -framerate {s_Fps} -i - " +
@@ -106,7 +111,7 @@ internal static class Video
         s_Rate = AudioSettings.outputSampleRate;
         s_Channels = 0;
         s_Moves = new StreamWriter(Path.Combine(s_Folder, "moves.txt")) { AutoFlush = true };
-        s_Frames = new BlockingCollection<Frame>();
+        s_Frames = new BlockingCollection<Picture>();
         s_Sound = new BlockingCollection<byte[]>();
         s_FrameWriter = new Thread(WriteFrames) { IsBackground = true, Name = "Video frames" };
         s_SoundWriter = new Thread(WriteSound) { IsBackground = true, Name = "Video sound" };
@@ -159,7 +164,10 @@ internal static class Video
         respond(HttpResponse.Json(Status()));
     }
 
-    /// <summary>The game waits for a move from now on, or one is being made. For cutting out the time in which nothing happens.</summary>
+    /// <summary>
+    /// A seam for the game's plugin, optional: the game waits for a move from now on (true), or one is being made (false).
+    /// Core/scripts/cut_video.py cuts out the time in between. Does nothing while no video is being recorded.
+    /// </summary>
     public static void Waits(bool waits)
     {
         if (s_Active && s_Waits != waits)
@@ -171,9 +179,38 @@ internal static class Video
 
     // ---- picture ----
 
+    /// <summary>
+    /// At the end of a frame, while a video is being recorded: that frame, upside down; without a video null. Unity captures
+    /// a frame only once, so a screenshot in the same frame takes this one.
+    /// </summary>
+    public static RenderTexture Frame()
+    {
+        if (!s_Active)
+        {
+            return null;
+        }
+
+        if (s_FullFrame != Time.frameCount)
+        {
+            if (s_Full == null || s_Full.width != Screen.width || s_Full.height != Screen.height)
+            {
+                if (s_Full != null)
+                {
+                    s_Full.Release();
+                }
+
+                s_Full = new RenderTexture(Screen.width, Screen.height, 0, RenderTextureFormat.ARGB32);
+            }
+
+            ScreenCapture.CaptureScreenshotIntoRenderTexture(s_Full);
+            s_FullFrame = Time.frameCount;
+        }
+
+        return s_Full;
+    }
+
     private static IEnumerator Capture()
     {
-        RenderTexture full = null;
         RenderTexture scaled = new(s_Width, s_Height, 0, RenderTextureFormat.ARGB32);
         long last = -1;
         WaitForEndOfFrame end = new();
@@ -196,18 +233,7 @@ internal static class Video
 
             try
             {
-                if (full == null || full.width != Screen.width || full.height != Screen.height)
-                {
-                    if (full != null)
-                    {
-                        full.Release();
-                    }
-
-                    full = new RenderTexture(Screen.width, Screen.height, 0, RenderTextureFormat.ARGB32);
-                }
-
-                ScreenCapture.CaptureScreenshotIntoRenderTexture(full);
-                Graphics.Blit(full, scaled); // upside down, as the readback wants it
+                Graphics.Blit(Frame(), scaled); // upside down, as the readback wants it
                 AsyncGPUReadback.Request(scaled, 0, TextureFormat.RGBA32, read => Take(read, index));
                 s_Captured++;
             }
@@ -218,9 +244,10 @@ internal static class Video
         }
 
         AsyncGPUReadback.WaitAllRequests();
-        if (full != null)
+        if (s_Full != null)
         {
-            full.Release();
+            s_Full.Release();
+            s_Full = null;
         }
 
         scaled.Release();
@@ -244,7 +271,7 @@ internal static class Video
         {
             if (!s_Frames.IsAddingCompleted)
             {
-                s_Frames.Add(new Frame { Pixels = pixels, Index = index });
+                s_Frames.Add(new Picture { Pixels = pixels, Index = index });
             }
         }
     }
@@ -255,7 +282,7 @@ internal static class Video
         {
             using Stream to = s_Ffmpeg.StandardInput.BaseStream;
             byte[] shown = null;
-            foreach (Frame frame in s_Frames.GetConsumingEnumerable())
+            foreach (Picture frame in s_Frames.GetConsumingEnumerable())
             {
                 // What was shown last fills the time until this frame
                 while (s_Written < frame.Index)

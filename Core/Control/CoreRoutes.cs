@@ -6,7 +6,7 @@ namespace UnityMcp.Control;
 
 /// <summary>
 /// The routes every game's plugin serves, registered by the game's plugin right after it makes its <see cref="Router"/>:
-/// the route list, health, other mods' tools, screenshots, frame recording, UI buttons, the scene hierarchy, the
+/// the route list, health, other mods' tools, screenshots, frame recording, videos with sound, UI buttons, the scene hierarchy, the
 /// single-instance release and quit. A route the game adds afterwards with the same method and path replaces the core's
 /// (a game whose quit must do something first registers its own <c>POST /game/quit</c>).
 /// </summary>
@@ -49,13 +49,17 @@ public static class CoreRoutes
                                              "(its exact name, else any type whose name contains it); {inactive: true} includes inactive objects; {limit: 50} (max 500)",
             request => Hierarchy.Find(request, mainThread.gameObject));
 
-        // ---- capture (Screenshot.cs, Recorder.cs) ----
+        // ---- capture (Screenshot.cs, Recorder.cs, Video.cs) ----
         router.Add("GET", "/screenshot", "The rendered frame as an image. {maxWidth: 1280, format: jpg|png, quality: 75}",
             (request, respond) => mainThread.Run(Screenshot.Capture(request, respond)));
         router.Add("POST", "/record/start", "Record the rendered frames as JPGs, one every {interval: 1} real seconds, {width: 960} wide, into {folder} " +
                                             "(default %TEMP%\\unity-recording\\<time>): for a video of a run", request => Recorder.Start(request, mainThread));
         router.Add("POST", "/record/stop", "Stop the recording; returns its folder and frame count", _ => Recorder.Stop());
         router.Add("GET", "/record", "The recording: active, folder, frames", _ => Recorder.Status());
+        router.Add("POST", "/video/start", "Record the picture and the game's own sound into {folder}: video.mkv, audio.wav, moves.txt; " +
+                                           "{ffmpeg: its path, fps: 30, height: 1080, encoder: ffmpeg's options}", request => Video.Start(request, mainThread));
+        router.Add("POST", "/video/stop", "Stop the video; answers once its files are complete", (request, respond) => mainThread.Run(Video.Stop(request, respond)));
+        router.Add("GET", "/video", "The video being recorded: seconds, frames, sound", _ => Video.Status());
 
         // ---- process ----
         router.Add("POST", "/game/single_instance/release", "TEST AID: close this copy's single-instance mutex (Unity's Force Single Instance), so one more copy of the game can start " +

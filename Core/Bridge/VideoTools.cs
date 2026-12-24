@@ -3,18 +3,18 @@ using System.Text.Json.Nodes;
 
 namespace UnityMcp.Bridge;
 
-/// <summary>A video of a run with the game's sound: the plugin writes the picture and the sound, ffmpeg joins them here.</summary>
+/// <summary>A video of the game with its sound (<c>Core/Control/Video.cs</c>): the plugin writes the picture and the sound, ffmpeg joins them here.</summary>
 public sealed partial class Tools
 {
     private void AddVideoTools()
     {
         Add("video_start", "Record a video of the game with its sound, 1080p at 30 frames a second: only the game, never another window or another program's sound, also while its window is covered. " +
-                           "Needs ffmpeg. Keep the game at speed 1: its sounds do not run faster with it. About 2 GB an hour.",
+                           "Needs ffmpeg. Keep the game at its normal speed: its sounds do not run faster with it. About 4 GB an hour, run.mp4 included.",
             StartVideo,
-            new Prop("folder", "string", "Where to write it (default: Videos\\Inscryption\\<time>)."),
+            new Prop("folder", "string", $"Where to write it (default: Videos\\{Game.ProcessName}\\<time>)."),
             new Prop("height", "integer", "Height of the picture (default 1080, never more than the game's)."),
             new Prop("fps", "integer", "Frames a second, 5 to 60 (default 30)."));
-        Add("video_stop", "Stop the video and join picture and sound into run.mp4 in its folder. scripts/cut_video.py then makes a copy without the time in which the game only waited for a move.", StopVideo);
+        Add("video_stop", "Stop the video and join picture and sound into run.mp4 in its folder. Where the game's plugin marks when it waits for a move, Core/scripts/cut_video.py then makes a copy without that time.", StopVideo);
         Add("video_status", "The video being recorded: seconds, frames written and skipped, seconds of sound, the loudest sample so far (0: silence).", _ => Get("/video"));
     }
 
@@ -29,7 +29,7 @@ public sealed partial class Tools
     {
         JsonObject body = Pick(args, "folder", "height", "fps");
         body["ffmpeg"] = Ffmpeg() ?? throw new ToolException("ffmpeg.exe is not on the PATH: install it, or set FFMPEG_PATH to it");
-        body["folder"] ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Inscryption", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+        body["folder"] ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), Game.ProcessName, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
         return Post("/video/start", body);
     }
 

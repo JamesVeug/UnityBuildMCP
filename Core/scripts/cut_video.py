@@ -1,7 +1,7 @@
 """Cuts the time in which the game only waited for a move out of a video made with video_start / video_stop.
 
-usage: python scripts/cut_video.py <the video's folder> [--keep 2.5]
-Reads video.mkv, audio.wav and moves.txt there and writes run_cut.mp4. After each move the game stays on screen for --keep
+usage: python Core/scripts/cut_video.py <the video's folder> [--keep 2.5]
+For a game whose plugin marks when it waits (Video.Waits in Core/Control/Video.cs). Reads video.mkv, audio.wav and moves.txt there and writes run_cut.mp4. After each move the game stays on screen for --keep
 seconds, then the video goes on with the next comment or move. The sound fades over each cut. Needs ffmpeg and numpy.
 """
 import argparse, pathlib, subprocess, wave
@@ -19,6 +19,9 @@ with wave.open(str(a.folder / "audio.wav")) as w:
 length = len(sound) / rate
 # louder by one factor for the whole video, up to where nothing clips, as video_stop does
 gain = min(16, max(1, 0.9 * 32768 / max(1, int(sound.max()), -int(sound.min()))))
+
+if not (a.folder / "moves.txt").read_text().strip():
+    raise SystemExit("moves.txt is empty: this game's plugin does not mark when it waits, so there is nothing to cut")
 
 # the parts to keep, in whole frames of the picture
 parts, start, waits = [], 0.0, None

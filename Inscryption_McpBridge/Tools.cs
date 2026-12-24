@@ -147,7 +147,6 @@ public sealed partial class Tools
             new Prop("difficulty", "integer", "For battles: how strong (default: as in this region)."));
 
         AddCoreTools(keyInput: false);
-        AddVideoTools();
 
         // ---- mods' own tools, raw calls ----
         Add("mod_list", "Tools other BepInEx plugins registered with the control plugin.", ModList, instanceProp);

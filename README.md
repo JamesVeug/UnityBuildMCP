@@ -79,7 +79,7 @@ A panel on the right of the game shows what the one playing is up to: the plan o
 video_start {"folder": "C:/Videos/my-run"}     without a folder: Videos\Inscryption\<date and time>
 ...                                            play, at game_speed 1: the sound of a faster game is not worth hearing
 video_stop                                     joins picture and sound into run.mp4
-python scripts/cut_video.py C:/Videos/my-run   run_cut.mp4, without the time in which the game only waited for a move
+python Core/scripts/cut_video.py C:/Videos/my-run   run_cut.mp4, without the time in which the game only waited for a move
 ```
 
 - **Needs** [ffmpeg](https://ffmpeg.org/) with libx264. The cutting script also needs Python with numpy.

@@ -48,7 +48,7 @@ scripts/mcp.sh game_status '{}'                    # one tool call without an MC
 | `Cards.cs`, `Rulebook.cs`, `Words.cs` | Cards, sigils and items in the game's words, without its markup |
 | `Dialogue.cs`, `Speed.cs` | Lines kept and clicked away; the time scale |
 | `Commentary.cs` | The panel with the plan and the thoughts, and how long a move waits for them |
-| `Video.cs`, `Inscryption_McpBridge/VideoTools.cs` | Picture and sound of the game into ffmpeg; the tools for it, and joining the two. Nothing in it is about Inscryption but the marks in `moves.txt` |
+| `Core/Control/Video.cs`, `Core/Bridge/VideoTools.cs` (core) | Picture and sound of the game into ffmpeg; the tools for it, and joining the two. This game's part is `Video.Waits` in `Flow.cs` and `Commentary.cs`: the marks for `Core/scripts/cut_video.py` |
 | `SaveIsolation.cs` | The save kept apart |
 | `TestAids.cs` | The cheats |
 | `Inscryption_McpBridge/Tools.cs` | The MCP tools. `Act()` makes a move and waits for the next decision |
