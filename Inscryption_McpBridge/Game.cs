@@ -63,12 +63,41 @@ public sealed partial class Game
 
     // ---- launching ----
 
-    /// <summary>Starts an instance: the game's exe with Doorstop pointed at the instance's BepInEx root, under Steam's launch environment.</summary>
-    public Process? Launch(int instance, string? extraArguments)
+    /// <summary>Small enough to leave room for other windows, large enough to read a card in a screenshot.</summary>
+    public const string DefaultWindow = "1280x720";
+
+    /// <summary>The window that keeps the player's own screen settings.</summary>
+    private const string PlayersWindow = "player";
+
+    /// <summary>The player's screen settings, which a window of another size overwrites.</summary>
+    public PlayerScreen Screen { get; } = new(Path.Combine(RunFolder, "PlayerScreen.json"));
+
+    /// <summary>
+    /// Starts an instance: the game's exe with Doorstop pointed at the instance's BepInEx root, under Steam's launch environment.
+    /// The window and the sound are arguments, because the game's own options are in the registry, where the player's game reads them too.
+    /// </summary>
+    public Process? Launch(int instance, string window, bool sound, string? extraArguments)
     {
         string preloader = Path.Combine(BepInExRoot(instance), "core", "BepInEx.Preloader.dll");
-        string arguments = $"--doorstop-enable true --doorstop-target \"{preloader}\" --doorstop-enabled true --doorstop-target-assembly \"{preloader}\" {extraArguments}".TrimEnd();
+        string arguments = $"--doorstop-enable true --doorstop-target \"{preloader}\" --doorstop-enabled true --doorstop-target-assembly \"{preloader}\" {WindowArguments(window)} {(sound ? "" : "--mute")} {extraArguments}".TrimEnd();
+        Screen.Keep();
         return StartWithSteamEnvironment(arguments, PortOf(instance));
+    }
+
+    private static string WindowArguments(string window)
+    {
+        if (window == PlayersWindow)
+        {
+            return "";
+        }
+
+        string[] size = window.Split('x');
+        if (size.Length != 2 || !int.TryParse(size[0], out int width) || !int.TryParse(size[1], out int height))
+        {
+            throw new ToolException($"window: a size like {DefaultWindow}, or \"{PlayersWindow}\"");
+        }
+
+        return $"-screen-fullscreen 0 -screen-width {width} -screen-height {height}";
     }
 
     private static readonly string[] SteamEnvironment = ["SteamAppId", "SteamGameId", "SteamOverlayGameId", "SteamClientLaunch", "SteamEnv"];

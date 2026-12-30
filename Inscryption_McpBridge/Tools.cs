@@ -26,10 +26,18 @@ public sealed partial class Tools
             instanceProp,
             new Prop("wait", "boolean", "Wait for the menu (default true)."),
             new Prop("timeout", "number", "Seconds to wait (default 180)."),
+            new Prop("window", "string", $"The size of its window (default {Game.DefaultWindow}); \"player\" for the player's own screen settings, which may be full screen. A video needs 1920x1080."),
+            new Prop("sound", "boolean", "Let it be heard (default false). Needed for a video, and to test sounds."),
             new Prop("arguments", "string", "Extra command-line arguments for the game."));
         Add("game_plugins", "The plugins in the player's mod manager profile, which game_launch {plugins} can run with.", _ => Task.FromResult(Text(string.Join("\n", m_Game.ProfilePlugins().Select(p => m_Game.IsOff(p) ? $"{p} (off in the mod manager; game_launch can run with it all the same)" : p)))));
         Add("game_quit", "Quit the game: back to the menu, which keeps a run in progress as it was on arrival at the map (a battle or event in progress starts over), then close it. " +
-                         "With force, kill it if it has not exited after 20 seconds.", Quit,
+                         "With force, kill it if it has not exited after 20 seconds.",
+            async args =>
+            {
+                JsonObject answer = await Quit(args);
+                m_Game.Screen.Restore();
+                return answer;
+            },
             instanceProp,
             new Prop("force", "boolean", "Kill the process if a clean quit does not work (default false)."));
         Add("game_status", "The instances, and the selected one's state: phase, what the game waits for and the tool for it (`next`), and what is on the table.", Status, instanceProp);
@@ -292,8 +300,10 @@ public sealed partial class Tools
         {
             steps.AddRange(m_Game.PrepareInstance(instance, Strings(args, "plugins") ?? []));
             steps.AddRange(await ReleaseSingleInstance(instance));
-            System.Diagnostics.Process? started = m_Game.Launch(instance, Str(args, "arguments"));
-            steps.Add($"started {name} (pid {started?.Id}); save: {m_Game.SaveFolder(instance)}");
+            string window = Str(args, "window") ?? Game.DefaultWindow;
+            bool sound = Bool(args, "sound", false);
+            System.Diagnostics.Process? started = m_Game.Launch(instance, window, sound, Str(args, "arguments"));
+            steps.Add($"started {name} (pid {started?.Id}); window: {window}; sound: {(sound ? "on" : "off")}; save: {m_Game.SaveFolder(instance)}");
         }
 
         if (!Bool(args, "wait", true))
@@ -303,7 +313,9 @@ public sealed partial class Tools
 
         DateTime deadline = DateTime.UtcNow.AddSeconds(Num(args, "timeout", 180));
         DateTime answers = running ? DateTime.UtcNow.AddSeconds(Math.Min(30, Num(args, "timeout", 180))) : deadline;
-        if (!await WaitFor(() => m_Game.IsServerUp(instance), answers))
+        bool isUp = await WaitFor(() => m_Game.IsServerUp(instance), answers);
+        m_Game.Screen.Restore();
+        if (!isUp)
         {
             if (running)
             {

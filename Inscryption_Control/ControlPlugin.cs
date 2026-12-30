@@ -72,6 +72,12 @@ public class ControlPlugin : BaseUnityPlugin
             MainThread.EachFrame += () => Application.runInBackground = true; // the start screen sets the player's option again
         }
 
+        if (Sound.IsMuted)
+        {
+            Sound.Mute();
+            MainThread.EachFrame += Sound.Mute; // the game sets the volume of the player's options again
+        }
+
         harmony.PatchAll(typeof(ControlPlugin).Assembly);
 
         // Own object, not the BepInEx manager object: some games destroy that one after the chainloader runs.

@@ -41,6 +41,8 @@ map_go {"choice": "1"}                        ... follow state.next until the ru
 game_quit                                     keeps the run
 ```
 
+The game starts in a window of 1280x720 and without sound. `game_launch {"window": "1920x1080", "sound": true}` changes that, and `"window": "player"` takes the screen settings of your own game.
+
 Every action returns once the game waits for the next decision: `done` (what was done), `said` (the dialogue meanwhile, which the game does not show), `deckChange` (cards that joined or left the deck) and `state`. `state.next` names the tool for the decision at hand. [PLAYBOOK.md](PLAYBOOK.md) is how to play a run with them.
 
 ### Tools
@@ -79,6 +81,7 @@ A panel on the right of the game shows what the one playing is up to: the plan o
 ## Filming a run
 
 ```
+game_launch {"window": "1920x1080", "sound": true}   without these it is a small video without sound
 video_start {"folder": "C:/Videos/my-run"}     without a folder: Videos\Inscryption\<date and time>
 ...                                            play, at game_speed 1: the sound of a faster game is not worth hearing
 video_stop                                     joins picture and sound into run.mp4
